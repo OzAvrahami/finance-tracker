@@ -33,7 +33,7 @@ before(async () => {
   docker(['run', '--detach', '--rm', '--name', container, '-e', 'POSTGRES_PASSWORD=shopping_test_only', 'postgres:16-alpine']);
   created = true;
   for (let i = 0; i < 30; i += 1) {
-    if (docker(['exec', container, 'pg_isready', '-U', 'postgres'], undefined, true).status === 0) return;
+    if (docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], undefined, true).status === 0) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   throw new Error('Disposable PostgreSQL did not become ready');

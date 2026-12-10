@@ -3,22 +3,13 @@
 // Disposable-test orchestration only. Not imported by the application and not a
 // hosted migration runner. Production authorization cannot enable this helper.
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
+const { sources, readMigration } = require('../../modules/shopping/cutover/migrationSources');
 
-const migrations = Object.freeze([
-  ['060_shopping_hierarchy_persistence.sql', '0d088ec3c0851c1f38badcef6afa32381cfc1b3b075226975af26a193e0aa66e'],
-  ['061_shopping_category_contract.sql', '4e19c45dc4f02c3c47ad7249f2752d587a4c6a45147047927307a2b940f545bb'],
-  ['062_shopping_administration_contract.sql', '00ffef70764d50661fd23b82fe262a4e0a165121b8540ef59ef23bc7e45d661d'],
-  ['063_shopping_workflow_persistence.sql', '6b87a2e9751ea6f0e03af52d65c7025426d009653b2e0d88c61a67e71584de7d'],
-]);
+const migrations = Object.freeze(sources.map(([file, digest]) => Object.freeze([file, digest])));
 
 function migrationText(index) {
-  const [file, expected] = migrations[index];
-  const bytes = fs.readFileSync(path.join(__dirname, '../../migrations', file));
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, 'Reviewed migration changed');
-  return bytes.toString('utf8');
+  assert.ok(Number.isInteger(index) && migrations[index], 'Unknown Shopping cutover migration index');
+  return readMigration(migrations[index][0]);
 }
 
 function guard(env) {
