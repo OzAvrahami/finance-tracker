@@ -33,7 +33,7 @@ import {
   SettingsSkeleton,
   SettingsStatusBadge,
   SettingsToolbar,
-} from './SettingsComponents';
+} from '../../components/settings/SettingsComponents';
 
 const ListTypesSection = () => {
   const [listTypes, setListTypes] = useState([]);

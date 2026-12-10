@@ -1,0 +1,19 @@
+.budget-historical-review,
+.budget-historical-review section {
+  display: grid;
+  gap: var(--ft-space-3, 12px);
+  min-inline-size: 0;
+}
+.budget-historical-review :is(h3, h4, p) { margin-block: 0; }
+.budget-historical-review :is(button, select) { max-inline-size: 100%; }
+.budget-historical-review > button { justify-self: start; }
+.budget-historical-review label:has(select) { display: grid; gap: .35rem; }
+.budget-historical-review select {
+  font: inherit;
+  color: inherit;
+  background: var(--ft-surface, Canvas);
+  border: 1px solid var(--ft-border, currentColor);
+  border-radius: .5rem;
+  padding: .5rem;
+}
+.budget-historical-review details[open] > section { margin-block: .75rem; }

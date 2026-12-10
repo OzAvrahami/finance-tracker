@@ -394,7 +394,11 @@ describe('lazy monthly matrix and range behavior', () => {
     expect(getAnnualBudgetSummary).toHaveBeenCalledTimes(1);
   });
 
-  it('changes between 3, 6, and full-year ranges without another API request', async () => {
+  it('changes between 3, 6, and full-year ranges without another API request', async ({ onTestFinished }) => {
+    // The fixture has January–August actuals. September is the in-progress month.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => vi.useRealTimers());
+    vi.setSystemTime(new Date(currentYear, 8, 15, 12));
     await settle();
     await userEvent.click(screen.getByRole('button', { name: 'הצגת פירוט חודשי' }));
     const matrix = await screen.findByRole('table', { name: 'תקציב, הוצאה והפרש לפי קטגוריה וחודש' });
@@ -404,6 +408,18 @@ describe('lazy monthly matrix and range behavior', () => {
     expect(within(matrix).queryByRole('columnheader', { name: 'ינואר' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'שנה מלאה' }));
     expect(within(matrix).getByRole('columnheader', { name: 'דצמבר' })).toBeInTheDocument();
+    expect(getMonthlyCategoryBreakdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the December in-progress label in the full-year matrix', async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => vi.useRealTimers());
+    vi.setSystemTime(new Date(currentYear, 11, 7, 12));
+    await settle();
+    await userEvent.click(screen.getByRole('button', { name: 'הצגת פירוט חודשי' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'שנה מלאה' }));
+    const matrix = await screen.findByRole('table', { name: 'תקציב, הוצאה והפרש לפי קטגוריה וחודש' });
+    expect(within(matrix).getByRole('columnheader', { name: /דצמבר.*חודש בתהליך/ })).toBeInTheDocument();
     expect(getMonthlyCategoryBreakdown).toHaveBeenCalledTimes(1);
   });
 

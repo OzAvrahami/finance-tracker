@@ -22,7 +22,7 @@ import {
   SettingsSkeleton,
   SettingsStatusBadge,
   SettingsToolbar,
-} from './SettingsComponents';
+} from '../../components/settings/SettingsComponents';
 
 const METHODS = [
   { value: 'credit_card', label: 'כרטיס אשראי' },

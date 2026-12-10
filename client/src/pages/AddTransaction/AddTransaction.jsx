@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import BudgetOriginNotice from '../../components/BudgetOriginNotice';
+import { BudgetOriginNotice } from '../../features/budget';
 import { readBudgetOrigin } from '../../utils/transactionsNavigation';
 import {
   ChevronRight,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, ConfirmDialog, PrimaryButton, SecondaryButton, Select, TextField } from '../../components/ui';
 import { createFlowlinkBinding, getFlowlinkBindings, getFlowlinkDevices, getFlowlinkPaymentSources, updateFlowlinkBinding } from '../../services/api';
 import FlowlinkPairingDialog from './FlowlinkPairingDialog';
-import { SettingsSkeleton } from './SettingsComponents';
+import { SettingsSkeleton } from '../../components/settings/SettingsComponents';
 
 const statusLabels = { active: 'פעיל', disabled: 'מושבת', retired: 'הוצא משימוש' };
 async function pages(fetchPage, key) {

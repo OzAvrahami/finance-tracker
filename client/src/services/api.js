@@ -1,63 +1,24 @@
-import axios from 'axios';
+import api from './httpClient';
+import { budgetCommand } from '../features/budget/commands/registeredTransport';
 import { createWorkflowTransport } from '../features/shopping/services/workflowTransport';
-import { supabase } from '../config/supabase';
 
 export const mapShoppingProduct = data => api.post('/shopping/products/map',data);
 export const getPersonalItemProducts = id => api.get(`/shopping/personal-items/${id}/products`);
 
-// Site URL
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5050/api';
-
-const api = axios.create({
-  baseURL: API_URL,
-});
-
-// Attach Supabase auth token to every request
-api.interceptors.request.use(async (config) => {
-  if (/^\/(shopping(?:\/|$)|settings\/shopping(?:\/|$))/.test(config.url || '')) {
-    config.headers['X-Shopping-Contract'] = 'hierarchy-v1';
-  }
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (session?.access_token) {
-    config.headers.Authorization = `Bearer ${session.access_token}`;
-  }
-
-  return config;
-});
-
-// On 401 response, sign out and redirect to login
-api.interceptors.response.use(
-  (response) => {
-    // Catalog/category mutations (including reusable items and receipt mappings)
-    // invalidate the small mounted-entry caches; never cache authenticated data on disk.
-    if (response.config.method !== 'get' && response.config.url?.startsWith('/shopping/')) {
-      window.dispatchEvent(new Event('shopping-catalog-suggestions-changed'));
-    }
-    return response;
-  },
-  async (error) => {
-    if (error.response?.status === 401 && !error.config?.preserveAuthDraft) {
-      await supabase.auth.signOut();
-      window.location.href = '/login';
-    }
-    return Promise.reject(error);
-  }
-);
 
 const workflowWrite = createWorkflowTransport(api);
 
 // Categories
 export const getSavingsReport = (params) => api.get('/savings/report', { params });
-export const getSavingsAccounts = () => api.get('/savings');
-export const getSavingsSurplusPreview = body => api.post('/savings/surplus/preview', body);
-export const applySavingsSurplus = body => api.post('/savings/surplus', body);
-export const reverseSavingsSurplus = (id, body) => api.post(`/savings/surplus/${id}/reverse`, body);
 export const getSavingsAccount = (id, params) => api.get(`/savings/${id}`, { params });
-export const createSavingsAccount = (payload) => api.post('/savings', payload);
+export const createSavingsAccount = payload => /[1-9]/.test(payload.legacy_overlap_amount || '')
+  ? budgetCommand('post', '/savings', payload) : api.post('/savings', payload);
 export const updateSavingsAccount = (id, payload) => api.patch(`/savings/${id}`, payload);
 export const postSavingsEvent = (payload) => api.post('/savings/events', payload);
-export const correctSavingsEvent = (id, payload) => api.post(`/savings/events/${id}/correct`, payload);
+// A correction removing a previous reserve overlap supplies a registration nonce
+// even when the replacement amount is zero. The backend checks the original entry.
+export const correctSavingsEvent = (id, payload) => (payload.registration_nonce || /[1-9]/.test(payload.replacement?.legacy_overlap_amount || ''))
+  ? budgetCommand('post', `/savings/events/${id}/correct`, payload) : api.post(`/savings/events/${id}/correct`, payload);
 export const cancelSavingsEvent = (id, payload) => api.post(`/savings/events/${id}/cancel`, payload);
 
 export const createCategory = (data) => api.post('/categories', data);
@@ -140,8 +101,6 @@ export const getTransactions = ({
   return api.get(qs ? `/transactions?${qs}` : '/transactions');
 };
 export const getTags = () => api.get('/transactions/tags');
-export const getCategories = () => api.get('/transactions/categories');
-export const getPaymentSources = () => api.get('/transactions/payment-sources');
 export const getTransactionById = (id) => api.get(`transactions/${id}`);
 export const updateTransaction = (id, data) => api.put(`transactions/${id}`, data);
 export const deleteTransaction = (id, payload) => api.delete(`/transactions/${id}`, payload ? { data: payload } : undefined);
@@ -167,43 +126,6 @@ export const deleteLegoSet = (id) => api.delete(`/lego/${id}`);
 export const getLegoThemes = () => api.get('/lego/themes');
 export const getLegoSetDetails = (setNum) => api.get(`/transactions/lego/details/${setNum}`);
 
-// Budget
-export const getBudgetsByMonth = (month) => api.get(`/budgets?month=${month}`);
-export const getFundedBudgetMonth = (month) => api.get('/budgets/funded', { params: { month } });
-export const addManualBudgetFunding = (data) => api.post('/budgets/funded/funding', data);
-export const initializeRecurringBudgets = (data) => api.post('/budgets/funded/recurring/initialize', data);
-export const setBudgetMonthOverride = (month, categoryId, data) => (
-  api.put(`/budgets/funded/months/${month}/categories/${categoryId}/override`, data)
-);
-export const getBudgetMonthAndRecurringDefaultPreview = (month, categoryId, data) => (
-  api.post(`/budgets/funded/months/${month}/categories/${categoryId}/override/with-recurring/preview`, data)
-);
-export const setBudgetMonthAndRecurringDefault = (month, categoryId, data) => (
-  api.put(`/budgets/funded/months/${month}/categories/${categoryId}/override/with-recurring`, data)
-);
-export const removeBudgetMonthOverride = (month, categoryId, data) => (
-  api.post(`/budgets/funded/months/${month}/categories/${categoryId}/override/remove`, data)
-);
-export const reverseBudgetCarryover = (id, data) => api.post(`/budgets/funded/carryover/transfers/${id}/reverse`, data);
-export const getBudgetMonthClosePreview = (month) => api.get('/budgets/funded/month-close/preview', { params: { month } });
-export const applyBudgetMonthClose = (data) => api.post('/budgets/funded/month-close/apply', data);
-export const reverseBudgetMonthClose = (id, data) => api.post(`/budgets/funded/month-close/batches/${id}/reverse`, data);
-export const getBudgetReallocationPreview = (month, data) => api.post(`/budgets/funded/months/${month}/reallocations/preview`, data);
-export const applyBudgetReallocation = (month, data) => api.post(`/budgets/funded/months/${month}/reallocations`, data);
-export const getDeficitResolutionPreview = (month, categoryId, data) => api.post(`/budgets/funded/months/${month}/categories/${categoryId}/deficit-resolution/preview`, data);
-export const applyDeficitResolution = (month, categoryId, data) => api.post(`/budgets/funded/months/${month}/categories/${categoryId}/deficit-resolution`, data);
-export const reverseBudgetFundingAction = (id, data) => api.post(`/budgets/funded/funding-actions/${id}/reverse`, data);
-export const getUnbudgetedResolutionPreview = (month, categoryId, data) => api.post(`/budgets/funded/months/${month}/categories/${categoryId}/unbudgeted-resolution/preview`, data);
-export const applyUnbudgetedResolution = (month, categoryId, data) => api.post(`/budgets/funded/months/${month}/categories/${categoryId}/unbudgeted-resolution`, data);
-export const reverseUnbudgetedResolution = (id, data) => api.post(`/budgets/funded/unbudgeted-resolutions/${id}/reverse`, data);
-export const establishFundedBudget = (data) => api.post('/budgets/funded/categories', data);
-export const adjustFundedBudget = (id, data) => api.patch(`/budgets/funded/categories/${id}`, data);
-export const removeFundedBudget = (id, data) => api.post(`/budgets/funded/categories/${id}/remove`, data);
-export const reactivateFundedBudget = (id, data) => api.post(`/budgets/funded/categories/${id}/reactivate`, data);
-export const reverseFundedBudgetOperation = (id, data) => api.post(`/budgets/funded/operations/${id}/reverse`, data);
-export const upsertBudget = (data) => api.post('/budgets', data);
-export const copyBudget = (data) => api.post('/budgets/copy', data);
-export const deleteBudget = (id) => api.delete(`/budgets/${id}`);
 
 // Shopping Lists
 export const getShoppingListTypes = () => api.get('/shopping/list-types');
@@ -224,16 +146,11 @@ export const getCheckoutCandidates = (listId, q, offset = 0) =>
 export const checkoutShoppingList = (listId, data, context) => workflowWrite('post', `/shopping/lists/${listId}/checkout`, data, context?._mutation_tokens?.checkout);
 
 // Annual Summary
-export const getAnnualBudgetSummary = (year) => api.get('/budgets/annual-summary', { params: { year } });
-export const getMonthlyCategoryBreakdown = (year) => api.get('/budgets/monthly-category-breakdown', { params: { year } });
 
 // Settings — Categories
-export const getSettingsCategories = () => api.get('/settings/categories');
 export const createSettingsCategory = (data) => api.post('/settings/categories', data);
 export const updateSettingsCategory = (id, data) => api.put(`/settings/categories/${id}`, data);
 export const deleteSettingsCategory = (id) => api.delete(`/settings/categories/${id}`);
-export const setSettingsCategoryRecurringBudget = (id, data) => api.put(`/settings/categories/${id}/recurring-budget`, data);
-export const setSettingsCategoryUnusedBalancePolicy = (id, data) => api.put(`/settings/categories/${id}/unused-balance-policy`, data);
 
 // Settings — Payment Sources
 export const getSettingsPaymentSources   = ()        => api.get('/settings/payment-sources');
@@ -298,3 +215,71 @@ export const resolveReconciliation = (id, command) => api.post(`/reconciliation/
 
 export const getShoppingReceiptProgress = id => api.get(`/shopping/lists/${id}/receipt/progress`);
 export const moveShoppingReceipt = (id,data) => api.post(`/shopping/lists/${id}/receipt/move`,data);
+
+export {
+  getSavingsAccounts,
+  getSavingsSurplusPreview,
+  getCategories,
+  getPaymentSources,
+  getSettingsCategories
+} from './householdReferences';
+
+export {
+  budgetReceipt,
+  recoverHistoricalBudgetReceipt,
+  applySavingsSurplus,
+  reverseSavingsSurplus,
+  getBudgetsByMonth,
+  getFundedBudgetMonth,
+  getBudgetIncomeConfiguration,
+  getBudgetIncomeHistory,
+  saveBudgetIncomeConfiguration,
+  getIncomeReconciliation,
+  previewIncomeDecision,
+  recordIncomeDecision,
+  retryIncomeReconciliation,
+  getBudgetForecast,
+  getBudgetForecastHistory,
+  saveBudgetForecastDraft,
+  previewBudgetForecast,
+  approveBudgetForecast,
+  getBudgetFundingBreakdown,
+  previewBudgetFundingAdjustment,
+  applyBudgetFundingAdjustment,
+  addManualBudgetFunding,
+  initializeRecurringBudgets,
+  setBudgetMonthOverride,
+  getBudgetMonthAndRecurringDefaultPreview,
+  setBudgetMonthAndRecurringDefault,
+  removeBudgetMonthOverride,
+  reverseBudgetCarryover,
+  getBudgetMonthClosePreview,
+  getHistoricalClose,
+  previewHistoricalIncome,
+  correctHistoricalIncome,
+  previewSavingsAttribution,
+  applySavingsAttribution,
+  recloseHistoricalMonth,
+  applyBudgetMonthClose,
+  reverseBudgetMonthClose,
+  getBudgetReallocationPreview,
+  applyBudgetReallocation,
+  getDeficitResolutionPreview,
+  applyDeficitResolution,
+  reverseBudgetFundingAction,
+  getUnbudgetedResolutionPreview,
+  applyUnbudgetedResolution,
+  reverseUnbudgetedResolution,
+  establishFundedBudget,
+  adjustFundedBudget,
+  removeFundedBudget,
+  reactivateFundedBudget,
+  reverseFundedBudgetOperation,
+  upsertBudget,
+  copyBudget,
+  deleteBudget,
+  getAnnualBudgetSummary,
+  getMonthlyCategoryBreakdown,
+  setSettingsCategoryRecurringBudget,
+  setSettingsCategoryUnusedBalancePolicy
+} from '../features/budget/services/budgetApi';

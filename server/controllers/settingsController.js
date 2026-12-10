@@ -1,3 +1,4 @@
+const { getCategoriesWithBudgetSettings, supportedPolicies, setUnusedBalancePolicy } = require('../modules/budget/integrations/settings');
 const supabase = require('../config/supabase');
 
 const RECURRING_MONEY_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
@@ -8,36 +9,7 @@ const RECURRING_MONEY_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
 // Returns ALL categories (including inactive), ordered by type then name.
 exports.getCategories = async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .order('type', { ascending: true })
-      .order('name', { ascending: true });
-
-    if (error) throw error;
-
-    const { data: recurringDefaults, error: recurringError } = await supabase
-      .from('budget_recurring_defaults_read')
-      .select('category_id,amount_text');
-    if (recurringError) throw recurringError;
-
-    const defaultsByCategory = new Map(
-      (recurringDefaults || []).map((entry) => [String(entry.category_id), entry.amount_text]),
-    );
-
-    const { data: policies, error: policyError } = await supabase
-      .from('budget_unused_balance_policies_read')
-      .select('category_id,policy,savings_account_id::text');
-    if (policyError) throw policyError;
-    const policyByCategory = new Map(
-      (policies || []).map((entry) => [String(entry.category_id), entry.policy]),
-    );
-    res.json((data || []).map((category) => ({
-      ...category,
-      recurring_budget_amount: defaultsByCategory.get(String(category.id)) ?? null,
-      unused_balance_policy: policyByCategory.get(String(category.id)) ?? null,
-      savings_account_id: (policies || []).find(p => String(p.category_id) === String(category.id))?.savings_account_id ?? null,
-    })));
+    res.json(await getCategoriesWithBudgetSettings(supabase));
   } catch (error) {
     console.error('settings.getCategories Error:', error);
     res.status(500).json({ error: error.message });
@@ -49,22 +21,17 @@ exports.setCategoryUnusedBalancePolicy = async (req, res) => {
   try {
     const { id } = req.params;
     const { policy } = req.body || {};
-    if (policy !== null && !['carry_forward', 'savings', 'return_to_unallocated', 'savings_account'].includes(policy)) {
+    if (policy !== null && !supportedPolicies.has(policy)) {
       return res.status(400).json({
         error: 'policy must be carry_forward, savings, return_to_unallocated, or null',
         code: 'INVALID_UNUSED_BALANCE_POLICY',
       });
     }
-    const { data, error } = await supabase.rpc('set_budget_unused_balance_policy', {
-      p_category_id: id,
-      p_policy: policy,
-      ...(Object.hasOwn(req.body, 'savings_account_id') ? { p_savings_account_id: req.body.savings_account_id } : {}),
-    });
-    if (error) throw error;
+    const data = await setUnusedBalancePolicy(supabase, id, req.body);
     return res.status(200).json(data);
   } catch (error) {
     console.error('settings.setCategoryUnusedBalancePolicy Error:', error);
-    const status = error?.code === 'P0002' ? 404 : ['23514', '22023'].includes(error?.code) ? 409 : 500;
+    const status = error?.code === 'P0002' ? 404 : ['23514', '22023', '40001'].includes(error?.code) ? 409 : 500;
     return res.status(status).json({ error: error.message, code: error.code || 'SETTINGS_ERROR' });
   }
 };
@@ -89,11 +56,7 @@ exports.setCategoryRecurringBudget = async (req, res) => {
       });
     }
 
-    const { data, error } = await supabase.rpc('set_budget_recurring_default', {
-      p_category_id: id,
-      p_amount: amount,
-    });
-    if (error) throw error;
+    const data = await require('../modules/budget/integrations/settings').setRecurringDefault(supabase, id, amount);
     return res.status(200).json(data);
   } catch (error) {
     console.error('settings.setCategoryRecurringBudget Error:', error);

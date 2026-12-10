@@ -1,3 +1,4 @@
+import { IncomeReceiptProvider } from '../../features/budget';
 import { ReconciliationProvider, ReconciliationToolbar } from './Reconciliation';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -21,7 +22,7 @@ import { cashFlowLabels } from '../../utils/savingsReporting';
 import { getSavingsAccounts } from '../../services/api';
 import { invalidateFinance, FINANCE_CHANGED } from '../../utils/financeInvalidation';
 import { readBudgetOrigin } from '../../utils/transactionsNavigation';
-import BudgetOriginNotice from '../../components/BudgetOriginNotice';
+import { BudgetOriginNotice } from '../../features/budget';
 
 // One server page. The backend clamps anything above its own maximum (250).
 const PAGE_SIZE = 100;
@@ -400,7 +401,7 @@ const Transactions = () => {
       && !showUncategorizedOnly;
 
   return (
-    <ReconciliationProvider rows={list.rows}><div className="transactions-page" dir="rtl">
+    <IncomeReceiptProvider rows={list.rows}><ReconciliationProvider rows={list.rows}><div className="transactions-page" dir="rtl">
       <BudgetOriginNotice origin={budgetOrigin} />
       <ReconciliationToolbar />
       <TransactionsFilters
@@ -459,7 +460,7 @@ const Transactions = () => {
         onClose={() => setTransactionToDelete(null)}
         onConfirm={confirmDelete}
       />
-    </div></ReconciliationProvider>
+    </div></ReconciliationProvider></IncomeReceiptProvider>
   );
 };
 

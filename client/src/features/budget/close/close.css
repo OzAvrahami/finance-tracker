@@ -1,0 +1,34 @@
+.budget-page#budget-page,
+#budget-unbudgeted,
+.budget-unbudgeted-panel__row[id] {
+  scroll-margin-block-start: 6rem;
+}
+
+.budget-funding-management form, .funding-entries { display: grid; gap: 1rem; }
+.funding-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; }
+.funding-metrics dd { margin-inline-start: 0; font-weight: 650; }
+.funding-entries { list-style: none; padding: 0; }
+.funding-entries li { border-block-start: 1px solid var(--border-color, currentColor); padding-block-start: .8rem; overflow-wrap: anywhere; }
+.funding-entry-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.funding-entries p { margin-block: .35rem; }
+
+.budget-forecast-review fieldset {
+  display: grid;
+  gap: var(--ft-space-2, 8px);
+  min-inline-size: 0;
+}
+
+.budget-forecast-review label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ft-space-2, 8px);
+}
+
+.budget-forecast-review summary {
+  cursor: pointer;
+  padding-block: 4px;
+}
+
+.budget-forecast-review li {
+  overflow-wrap: anywhere;
+}

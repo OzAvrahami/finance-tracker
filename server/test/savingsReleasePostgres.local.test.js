@@ -1,15 +1,16 @@
 // Release rehearsal: isolated PostgreSQL only; never reads .env.
-// Evidence and binary backups are written outside the checkout.
+// Keep synthetic rehearsal evidence under the executing worktree, including on Windows.
 const { before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { normalizeSql, schemaThrough } = require('./helpers/sqlFixtures');
 const path = require('node:path');
-const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
-const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'finance-sav08-release-'));
+const evidenceRoot = path.join(root, 'server/node_modules/.cache');
+fs.mkdirSync(evidenceRoot, { recursive: true });
+const evidenceDir = fs.mkdtempSync(path.join(evidenceRoot, 'finance-sav08-release-'));
 const container = `finance-sav08-release-${process.pid}`;
 const read = p => normalizeSql(fs.readFileSync(path.join(root, p), 'utf8'));
 const full = schemaThrough(read('server/full_schema.sql'), 35);
