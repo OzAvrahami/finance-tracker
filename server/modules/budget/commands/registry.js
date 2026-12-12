@@ -1,5 +1,6 @@
 'use strict';
 
+const { issue, requireGrant } = require('../activation/executionAuthority');
 const { requestKey } = require('./identity');
 const { commandTypes, prepareCategory } = require('../categories/lifecycle');
 const { names: overrideNames, prepareOverride } = require('../planning/overrides');
@@ -24,18 +25,29 @@ const { commitPrepared } = require('./commit');
 const { manualFundingEffect } = require('../funding/adjustment');
 
 function commandClient(db, identity, {forecastReceiptBoundary,allowIncomeFunding=false} = {}) {
+  async function funded(action, month, prepare) {
+    const grant = await issue(db, identity, month, action);
+    const plan = await prepare(grant);
+    if (grant && !Object.hasOwn(plan,'cached')) requireGrant(grant, db, identity, month, action);
+    return plan;
+  }
   const handlers = {
-    review_budget_income: (connection, ctx, input) => incomeProcessingPrepareReview(connection, ctx, input, allowIncomeFunding),
-    approve_budget_forecast: (connection, ctx, input) => forecastPrepareApproval(connection, ctx, input, forecastReceiptBoundary),
+    review_budget_income: (connection, ctx, input) => funded('review', input.p_month, grant => incomeProcessingPrepareReview(connection, ctx, input, allowIncomeFunding, grant)),
+    approve_budget_forecast: (connection, ctx, input) => funded(
+      input.input.legacy_replacement != null ? 'replace' : 'publish', input.p_month,
+      grant => forecastPrepareApproval(connection, ctx, input, forecastReceiptBoundary, grant)),
     adjust_budget_funding: prepareAdjustment,
     create_savings_account: (db, ctx, args) => prepareReserve(db, ctx, 'create_savings_account', args),
     correct_savings_event: (db, ctx, args) => prepareReserve(db, ctx, 'correct_savings_event', args),
     reverse_budget_month_disposition: (db, ctx, args) => prepareCloseReversal(db, ctx, 'close', args),
     reverse_budget_carryover: (db, ctx, args) => prepareCloseReversal(db, ctx, 'carry', args),
-    correct_budget_historical_income: (db, ctx, args) => historicalIncomePrepare(db, ctx, args, allowIncomeFunding),
-    correct_budget_savings_attribution: (db, ctx, args) => savingsAttributionPrepare(db, ctx, args, allowIncomeFunding),
-    correct_budget_historical_close: (db, ctx, args) => historicalClosePrepare(db, ctx, args, allowIncomeFunding),
-    apply_budget_month_disposition: (db, ctx, args) => prepareClose(db, ctx, args, allowIncomeFunding),
+    correct_budget_historical_income: (db, ctx, args) => funded('historicalIncome', args.p_month,
+      grant => historicalIncomePrepare(db, ctx, args, allowIncomeFunding, grant)),
+    correct_budget_savings_attribution: (db, ctx, args) => funded('attribution', args.month,
+      grant => savingsAttributionPrepare(db, ctx, args, allowIncomeFunding, grant)),
+    correct_budget_historical_close: (db, ctx, args) => funded('reclose', args.p_source_month,
+      grant => historicalClosePrepare(db, ctx, args, allowIncomeFunding, grant)),
+    apply_budget_month_disposition: (db, ctx, args) => funded('close', args.p_source_month, grant => prepareClose(db, ctx, args, allowIncomeFunding, grant)),
     apply_budget_carryover: prepareCarry,
     apply_savings_surplus: prepareTransfer,
     reverse_savings_surplus: prepareSavingsReversal,

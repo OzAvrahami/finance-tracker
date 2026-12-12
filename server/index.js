@@ -140,7 +140,17 @@ app.use('/api/dashboard', dashboardRoutes);
 const PORT = process.env.PORT || 5050;
 if (require.main === module) {
     const server = app.listen(PORT, () => console.log(`Architecture is solid on port ${PORT}`));
-    // Local rehearsal only. The application has no production activation switch for funded publication.
+    const worker = require('./modules/budget').startWorker(require('./config/supabase'));
+    if (worker) {
+      const drain = () => {
+        server.close();
+        void worker.stop();
+      };
+      process.once('SIGTERM', drain);
+      process.once('SIGINT', drain);
+      server.once('close', () => void worker.stop());
+    }
+    // The disposable poller never serves as production authorization.
     if (process.env.BUDGET_LOCAL_RECONCILIATION === '1' &&
         process.env.NODE_ENV !== 'production' && ['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.SUPABASE_URL).hostname)) {
       const {scan} = require('./modules/budget');

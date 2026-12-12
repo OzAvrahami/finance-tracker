@@ -1,5 +1,7 @@
 'use strict';
 
+const { requireGrant } = require('../activation/executionAuthority');
+
 const { fundingState } = require('../funding/state');
 const { closeLifecycle } = require('../close/preview');
 const { toMinorUnits: cents, fromMinorUnits: money } = require('../../../utils/money');
@@ -25,7 +27,7 @@ function projection(facts,input,enabled) {
   const blockers = [];
   const affected = history.months.map(m=>m.month);
   const cashMonth = leg.cash_date.slice(0,7);
-  if (!enabled) blockers.push('אפשר לבצע תיקון רק בחזרה מקומית מאושרת.');
+  if (!enabled) blockers.push('תיקון שיוך לחיסכון דורש הרשאה נפרדת שאינה פעילה.');
   if (!root?.owned || root.operation!==leg.root || !original || !['closed','reclosed'].includes(closeLifecycle(close.closes)) ||
       close.source>=close.current || !source || original.account?.id!==leg.account || !chain.every(c=>c.owned) || facts.unverified_legacy)
     blockers.push('יש לאמת את הבעלות על הסגירה, המקור וההיסטוריה לפני תיקון.');
@@ -124,8 +126,12 @@ async function review(db,principal,input,enabled) {
   return {expected:data,...projection(data,{balancing_source,reason:reason.trim()},enabled)};
 }
 
-async function prepare(db,identity,args,enabled) {
-  requireLocalFundingEnvironment(db);
+async function prepare(db,identity,args,enabled,grant) {
+  if (grant) {
+    requireGrant(grant, db, identity, args.month, 'attribution');
+    enabled = true;
+  }
+  if (!grant) requireLocalFundingEnvironment(db);
   if(!enabled || args.confirmed!==true || typeof args.reason!=='string' || !args.reason.trim()) reject('יש להזין סיבה ולאשר במפורש את תיקון השיוך.');
   const {expected,view,movement,from_budget,to_budget}=await review(db,identity,args,enabled);
   if(args.preview_fingerprint!==view.fingerprint) reject('הנתונים השתנו. יש לרענן ולאשר סקירה חדשה.');

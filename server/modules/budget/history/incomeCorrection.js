@@ -1,5 +1,7 @@
 'use strict';
 
+const { requireGrant } = require('../activation/executionAuthority');
+
 const { review: processingReview, reviewedDecision: processingReviewedDecision, correctionDigest: processingCorrectionDigest } = require('../income/review');
 const { readFacts } = require('../close/disposition');
 const { closeLifecycle } = require('../close/preview');
@@ -88,15 +90,19 @@ async function review(db,principal,month,input,allow) {
     r.evidence.changes.some(c=>['transactions','transaction_source_observations','savings_entries','budget_income_revisions'].includes(c.relation_name) &&
        BigInt(c.generation)>BigInt(r.cutoff)));
   if(!material) blockers.add('אין שינוי כספי או עובדה חדשה הממתינים לתיקון.');
-  if(!allow) blockers.add('הביצוע זמין בסביבת חזרה מקומית מאושרת בלבד.');
+  if(!allow) blockers.add('תיקון הכנסות היסטורי דורש הרשאה נפרדת שאינה פעילה.');
   const token=fingerprint([month,reason,items]);
   return {items,view:{month,reason,fingerprint:token,can_apply:blockers.size===0,blockers:[...blockers],
     months:items.map(r=>({month:r.month,...r.evidence}))}};
 }
 
-async function prepare(db,id,args,allow) {
-  if(!allow) reject('התיקון זמין בחזרה מקומית מאושרת בלבד.');
-  processingRequireLocalFundingEnvironment(db);
+async function prepare(db,id,args,allow,grant) {
+  if (grant) {
+    requireGrant(grant, db, id, args.p_month, 'historicalIncome');
+    allow = true;
+  }
+  if(!allow) reject('אין הרשאה לתיקון היסטורי.');
+  if (!grant) processingRequireLocalFundingEnvironment(db);
   if(args.confirmed!==true) reject('נדרש אישור מפורש.');
   const {items,view}=await review(db,{p_actor:id.p_actor,p_scope:id.p_scope},args.p_month,args,allow);
   if(view.fingerprint!==args.p_preview_fingerprint) reject('הנתונים השתנו. יש לבדוק ולאשר סקירה חדשה.','40001');

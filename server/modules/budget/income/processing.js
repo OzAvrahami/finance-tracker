@@ -1,6 +1,7 @@
 'use strict';
 
 const { planFundingChange, incomeEffect } = require('../funding/adjustment');
+const { requireGrant } = require('../activation/executionAuthority');
 const { requireLocalFundingEnvironment } = require('../shared/localFundingEnvironment');
 const { review, previewDecision, currentResult, rpc } = require('./review');
 const { invalid } = require('../forecast/calculation');
@@ -8,8 +9,12 @@ const { createHash } = require('node:crypto');
 const { readFacts: fundingReadFacts } = require('../funding/facts');
 const { fingerprint } = require('./configuration');
 
-async function prepareReview(db,id,params,allowFunding=false) {
+async function prepareReview(db,id,params,allowFunding=false,grant) {
   if(allowFunding) requireLocalFundingEnvironment(db);
+  if (grant) {
+    requireGrant(grant, db, id, params.p_month, 'review');
+    allowFunding = true;
+  }
   const s=await review(db,{p_actor:id.p_actor,p_scope:id.p_scope},params.p_month);
   if(params.input.confirmed!==true) invalid('נדרש אישור מפורש.');
   const preview=previewDecision(s,params.input);
@@ -57,9 +62,15 @@ function onlyFinalizationWrites(row) {
     (change.relation_name==='budget_income_results' && change.kind==='repair'));
 }
 
-async function processMonth(db,principal,month,{allowFunding=false,repair=false}={}) {
+async function processMonth(db,principal,month,{allowFunding=false,repair=false,grant,action='worker'}={}) {
   if(allowFunding) requireLocalFundingEnvironment(db);
+  if (grant) {
+    if (!['worker','repair'].includes(action)) invalid('הרשאה לא תקינה.',403);
+    requireGrant(grant, db, principal, month, action);
+    allowFunding = true;
+  }
   const s=await review(db,principal,month);
+  if (grant && (s.closed || s.work.related_closed_months.length)) return {status:'historical_review'};
   if (!s.work.approval && !s.closed) return {status:'awaiting_approval'};
   const args={...principal,p_month:month,p_generation:s.work.generation};
   if(s.work.processed===s.work.generation) {
@@ -67,7 +78,7 @@ async function processMonth(db,principal,month,{allowFunding=false,repair=false}
     const fundingMismatch=previousStatus==='reconciled' && s.projection.delta!=='0.00';
     if(!repair && !fundingMismatch && currentResult(s) && !(allowFunding && previousStatus==='activation_required')) return s.work.last;
     if(!await rpc(db,'refresh_budget_income_job',args)) return {status:'pending'};
-    return processMonth(db,principal,month,{allowFunding});
+    return processMonth(db,principal,month,grant ? {grant,action} : {allowFunding});
   }
   const states=new Map([[month,s]]);
   // Receipt moves can span more than two open months before the worker runs. Resolve the
@@ -77,6 +88,7 @@ async function processMonth(db,principal,month,{allowFunding=false,repair=false}
     for (const other of related) {
       if(states.has(other)) continue;
       const peer=await review(db,principal,other);
+      if (grant && (peer.closed || peer.work.related_closed_months.length)) return {status:'historical_review'};
       if(peer.work.approval && peer.work.generation!==peer.work.processed) states.set(other,peer);
     }
   }
@@ -108,6 +120,7 @@ async function processMonth(db,principal,month,{allowFunding=false,repair=false}
       Object.assign(job,{p_key:systemKey(principal.p_scope,key,generation),p_digest:fingerprint(evidence),
         p_evidence:evidence,p_expected:row.inputs.funding,p_effect:effect});
     }
+    if (grant) requireGrant(grant, db, principal, month, action);
     const results=await rpc(db,'finish_budget_income_group',{p_jobs:jobs});
     return results[month];
   } catch(error) {

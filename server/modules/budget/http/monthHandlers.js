@@ -4,6 +4,7 @@ const { getFundedBudgetMonth: budgetGetFundedBudgetMonth } = require('../reporti
 const supabase = require('../../../config/supabase');
 const { toCompatibilityRows: budgetToCompatibilityRows } = require('../reporting/legacyRows');
 const { sendBudgetError, validateFundedMoney } = require('./validation');
+const { issue } = require('../activation/executionAuthority');
 const { rehearsalEnabled: incomeProcessingRehearsalEnabled } = require('../shared/localFundingEnvironment');
 const { dashboardMonth: dashboardDashboardMonth } = require('../reporting/dashboard');
 const { establishBudget: budgetEstablishBudget, setBudgetAmount: budgetSetBudgetAmount, removeBudget: budgetRemoveBudget } = require('../categories/commands');
@@ -29,7 +30,10 @@ const getFundedBudgetMonth = async (req, res) => {
       const {db,...principal}=req.budgetAccess;
       const rehearsal=incomeProcessingRehearsalEnabled(req.app);
       res.set('Cache-Control','private, no-store');
-      return res.json(await dashboardDashboardMonth(db,principal,month,rehearsal));
+      const publish = rehearsal || !!await issue(db, principal, month, 'publish');
+      const result = await dashboardDashboardMonth(db,principal,month,publish);
+      result.dashboard.reconciliation_enabled = rehearsal || !!await issue(db, principal, month, 'review');
+      return res.json(result);
     }
     const state = await budgetGetFundedBudgetMonth(supabase, month);
     return res.status(200).json(state);

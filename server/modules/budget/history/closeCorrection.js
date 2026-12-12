@@ -1,5 +1,7 @@
 'use strict';
 
+const { requireGrant } = require('../activation/executionAuthority');
+
 const { blocker, finalIncome } = require('../close/review');
 const { closeLifecycle, dispositionPreview, carryPreview } = require('../close/preview');
 const { compare, add, subtract } = require('../../../utils/money');
@@ -23,7 +25,7 @@ const guidance = {
   savings:'הסגירה המקורית כוללת הפקדה לחשבון חיסכון. יש לבדוק את ההפקדה ואת התנועה המקושרת לפני תיקון כספי.',
   income:'יש להסדיר את השינוי בהכנסות ובמימון של החודש הסגור לפני סגירה חוזרת.',
   linked_months:'התיקון נוגע לתנועות ביותר מחודש אחד. יש לבדוק את כל חודשי הדיווח לפני ביצוע השינוי.',
-  activation:'ביצוע תיקון היסטורי זמין בחזרה מקומית מאושרת בלבד.'
+  activation:'תיקון היסטורי דורש הרשאה נפרדת שאינה פעילה.'
 };
 
 function historicalBlock(code,extra={}) {
@@ -169,9 +171,13 @@ async function review(db,principal,month,allow=false) {
   return {view,facts,historical,final,carry,recloseResult};
 }
 
-async function prepare(db,id,args,allow) {
+async function prepare(db,id,args,allow,grant) {
+  if (grant) {
+    requireGrant(grant, db, id, args.p_source_month, 'reclose');
+    allow = true;
+  }
   if(!allow) reject(guidance.activation);
-  processingRequireLocalFundingEnvironment(db);
+  if (!grant) processingRequireLocalFundingEnvironment(db);
   if(args.confirmed!==true || typeof args.p_reason!=='string' || !args.p_reason.trim() || args.p_reason.length>1000)
     reject('נדרשים סיבה מפורטת ואישור מפורש לתיקון.','22023');
   const {view,facts,historical,final,carry,recloseResult}=await review(db,id,args.p_source_month,allow);

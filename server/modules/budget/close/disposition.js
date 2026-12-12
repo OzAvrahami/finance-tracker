@@ -3,6 +3,7 @@
 const { dispositionPreview, fail, closeLifecycle, guidance, carryPreview } = require('./preview');
 const { reviewClose: closeReviewReviewClose } = require('./review');
 const { fingerprintText } = require('../commands/fingerprint');
+const { requireGrant } = require('../activation/executionAuthority');
 const { requireLocalFundingEnvironment: incomeProcessingRequireLocalFundingEnvironment } = require('../shared/localFundingEnvironment');
 const { capture: savingsTransferCapture } = require('../savings/transfer');
 
@@ -38,7 +39,7 @@ async function readDisposition(db,source,principal) {
   return plan;
 }
 
-async function prepareClose(db,identity,args,allowIncomeFunding=false) {
+async function prepareClose(db,identity,args,allowIncomeFunding=false,grant) {
   const source=args.p_source_month, confirmations=args.p_cash_confirmations ?? [];
   if (!Array.isArray(confirmations)) fail('22023','נדרש אישור תשלום מפורש לכל יעד חיסכון.');
   const fingerprint='month_disposition_apply|'+source+'|'+args.p_preview_fingerprint+
@@ -58,8 +59,9 @@ async function prepareClose(db,identity,args,allowIncomeFunding=false) {
   if(lifecycle!=='open') fail('HISTORICAL_CLOSE_PROTECTED',guidance[lifecycle]);
   const {plan,expected:finalExpected}=await closeReview(db,facts,identity);
   if (finalExpected?.work.approval) {
-    if (!allowIncomeFunding) fail('23514','סגירת חודש במימון תחזית זמינה רק בחזרה מורשית בסביבת בדיקה.');
-    incomeProcessingRequireLocalFundingEnvironment(db);
+    if (grant) requireGrant(grant, db, identity, source, 'close');
+    else if (!allowIncomeFunding) fail('23514','סגירת חודש במימון תחזית מחייבת הפעלת התאמת הכנסות.');
+    else incomeProcessingRequireLocalFundingEnvironment(db);
   }
   if (finalExpected && plan.fingerprint!==args.p_preview_fingerprint) fail('40001','MONTH_DISPOSITION_PREVIEW_STALE: יש לרענן את הסקירה לפני האישור.');
   if (finalExpected && plan.blockers.length) {

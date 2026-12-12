@@ -38,6 +38,15 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
 
+## [4.1.0] - Prepared (unpublished)
+
+Prepared on 2026-12-12 as the incremental #110 follow-up to deployed v4.0.0. Production activation and owner verification remain pending.
+
+### Added
+
+- Budget [#110](https://github.com/OzAvrahami/finance-tracker/issues/110) adds disabled-by-default production support for owner-approved forecast publication, automatic actual-income reconciliation and separately authorized, month-specific legacy replacement. The dashboard and review screens show effective availability. No migration or automatic conversion of existing funding. [Activation contract](server/modules/budget/README.md#production-activation)
+- Separate month-specific permissions for historical income correction, reviewed re-close and balanced Savings attribution. These stay disabled during ordinary forecast activation.
+
 ## [4.0.0] - Prepared (unpublished)
 
 Prepared on 2026-12-10 against the published v3.0.0 release. The owner accepted the local Budget architecture and functionality and selected this coordinated Major candidate. Production acceptance and publication are pending. [Release notes](docs/history/RELEASE_4_0_0.md)

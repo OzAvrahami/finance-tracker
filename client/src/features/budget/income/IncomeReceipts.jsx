@@ -51,7 +51,8 @@ function BudgetIncomeReceipts({month,onClose,target,onApplied}) {
         <p>פער מימון להסדרה · {view.outstanding} ₪</p>
         <p>הפרש מול רכיב ההכנסות הרשום · {view.delta} ₪</p>
         <p role="status">{view.closed?'החודש סגור. תיקון מחייב סקירה היסטורית.':processingStatus[view.status] || 'יש לרענן את סקירת ההכנסות.'}</p>
-        <SecondaryButton onClick={()=>run(async()=>{await retryIncomeReconciliation(month);await refresh();onApplied?.();})}>בדיקה ועיבוד מחדש</SecondaryButton>
+        {view.reconciliation_enabled===false && <p role="status">התאמת מימון אוטומטית אינה פעילה. עבודה ממתינה נשמרת, וניתן לסקור את התקבולים.</p>}
+        <SecondaryButton disabled={view.closed || view.reconciliation_enabled===false} onClick={()=>run(async()=>{await retryIncomeReconciliation(month);await refresh();onApplied?.();})}>בדיקה ועיבוד מחדש</SecondaryButton>
         <h3>מקורות צפויים</h3>
         {view.sources.map(s=><p key={s.id}>{s.label} · {incomeReceiptLabels[s.status]} · התקבל {s.actual} ₪ · צפוי {s.remaining} ₪
           {!s.remaining_confirmed && ' · יתרת הצפי טרם אושרה'}
@@ -81,7 +82,8 @@ function BudgetIncomeReceipts({month,onClose,target,onApplied}) {
           <SecondaryButton onClick={()=>run(async()=>setPreview((await previewIncomeDecision(month,payload)).data))}>סקירת השפעה</SecondaryButton>
           {preview && <><p>מימון לפי הסקירה · לפני {preview.current.target} ₪ · אחרי {preview.proposed.target} ₪</p>
             {preview.effect && <p>שינוי ברישום {preview.effect.principal} ₪ · כסף זמין לאחר השינוי {preview.effect.spendable} ₪ · פער להסדרה {preview.effect.outstanding} ₪</p>}
-            <PrimaryButton onClick={()=>run(async()=>{await recordIncomeDecision(month,{...payload,impact_fingerprint:preview.impact_fingerprint,confirmed:true});await refresh();onApplied?.();setForm(null);setNotice('ההחלטה נרשמה. מצב העיבוד מוצג בסקירה.');})}>אישור ההחלטה</PrimaryButton></>}
+            {preview.can_record===false && <p role="status">החלטה זו משנה מימון ומחייבת התאמה פעילה.</p>}
+            <PrimaryButton disabled={preview.can_record===false} onClick={()=>run(async()=>{await recordIncomeDecision(month,{...payload,impact_fingerprint:preview.impact_fingerprint,confirmed:true});await refresh();onApplied?.();setForm(null);setNotice('ההחלטה נרשמה. מצב העיבוד מוצג בסקירה.');})}>אישור ההחלטה</PrimaryButton></>}
         </fieldset>}
       </fieldset>}
     </section></Dialog>;

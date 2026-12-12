@@ -127,7 +127,9 @@ function ForecastReview({month,onClose,onApplied}) {
             <p>{preview.replacement.reason}</p></section>}
           {preview.effect && !preview.replacement && !preview.blockers.length && <p>הפרש רכיב התחזית {preview.effect.independent} ₪ · מימון מוצע {preview.effect.after} ₪ · זמין להקצאה {preview.effect.spendable} ₪</p>}
           <ul>{preview.blockers.map(text=><li key={text}>{text}</li>)}</ul>
-          {!preview.can_publish && <p role="status">{preview.activation_message}</p>}
+          {!preview.can_publish && <p role="status">{preview.publication_enabled===false
+            ? 'פרסום המימון אינו זמין כעת. הטיוטה נשמרת ואינה משנה את המימון.'
+            : preview.activation_message}</p>}
           <PrimaryButton disabled={!preview.can_publish || preview.blockers.length>0} onClick={()=>action(async()=>{await approveBudgetForecast(month,{...input,receipt_fingerprint:preview.receipt_fingerprint,confirmed:true});onApplied?.();load((await getBudgetForecast(month)).data,true);})}>אישור מפורש ופרסום המימון</PrimaryButton>
         </section>}
       </fieldset>}
