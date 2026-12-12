@@ -24,12 +24,32 @@ assert.equal(schemaSections.length, 2, 'Historical 058 fixture requires exactly 
 const schema058 = schemaSections[0];
 const baseline = schema058.split('-- Migration 058:')[0];
 const call = (db, name, args) => json(db, `SET ROLE service_role; SELECT ${name}(${args.map(quote).join(',')});`);
-const dbClient = db => ({ coreProtocol: true, rpc: async (name, args) => new Promise((resolve, reject) => {
+const dbClient = (db, trace) => ({ coreProtocol: true, rpc: async (name, args) => new Promise((resolve, reject) => {
+  const startedAt = Date.now();
+  const sample = { rpc: name, state: 'pending', startedAt };
+  trace?.push(sample);
   const p = spawn('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', db, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-Atq']);
   let out = '', err = ''; p.stdout.on('data', b => { out += b; }); p.stderr.on('data', b => { err += b; });
-  p.on('error', reject); p.on('close', status => {
-    if (status && !/stale_ingestion_snapshot/.test(err)) console.error(err);
-    resolve(status ? { error: { code: err.match(/ERROR:\s+([A-Z0-9]{5}):/)?.[1] || 'TEST_SQL', message: err } } : { data: JSON.parse(out.trim()) });
+  p.on('error', error => {
+    Object.assign(sample, { state: 'transport_error', elapsedMs: Date.now() - startedAt, code: error.code });
+    reject(error);
+  });
+  p.on('close', (status, signal) => {
+    if (sample.state === 'transport_error') return;
+    if (status !== 0 && !/stale_ingestion_snapshot/.test(err)) console.error(err);
+    let result;
+    try {
+      result = status === 0 ? { data: JSON.parse(out.trim()) } : { error: {
+        code: err.match(/ERROR:\s+([A-Z0-9]{5}):/)?.[1] || 'TEST_SQL', message: err,
+      } };
+    } catch (error) {
+      Object.assign(sample, { state: 'transport_error', elapsedMs: Date.now() - startedAt, code: 'TEST_RPC_RESPONSE_INVALID' });
+      reject(error);
+      return;
+    }
+    if (signal) sample.signal = signal;
+    if (trace) Object.assign(sample, { state: 'returned', elapsedMs: Date.now() - startedAt, exit: status, sqlstate: result.error?.code, outcome: result.data?.outcome });
+    resolve(result);
   });
   p.stdin.end(`SET ROLE service_role; SELECT ${name}(${Object.values(args).map(quote).join(',')});`);
 }) });
@@ -111,17 +131,33 @@ test('historical general receipt correction uses JavaScript decisions, retains o
 
 test('existing Bulk contract posts 8/10 and 50 mixed-source items with actionable failures and stable retries', async () => {
   const {runBulk}=require('../services/externalTransactionBulk'), {submitExternal}=require('../services/unifiedTransactionIngestion');
-  const db=createCase(), client=dbClient(db);
+  const db=createCase(), trace=[], client=dbClient(db,trace);
+  async function bulkDiagnostic(summary, expected, field) {
+    if (summary[field] === expected) return undefined;
+    const interesting = () => trace.filter(sample =>
+      sample.state !== 'returned' || sample.elapsedMs >= 4000 || sample.exit || sample.signal
+    ).slice(-15).map(sample => ({ ...sample }));
+    const rpc = interesting();
+    const committedTransactionsAtFailure = count(db);
+    // Observe late transport completion only after the original assertion has failed.
+    // The original summary and pass/fail condition stay fixed.
+    const until = Date.now() + 5000;
+    while (trace.some(sample => sample.state === 'pending') && Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return JSON.stringify({ field, expected, summary, rpc, committedTransactionsAtFailure,
+      laterRpc: interesting(), laterCommittedTransactions: count(db) });
+  }
   const batch=async items=>{
     const response={status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;}};
     await runBulk({body:{items}},response,async(req,res)=>{const r=await submitExternal(client,req.body);return res.status(r.status).json(r.body);});
     return response.body;
   };
   const rows=Array.from({length:10},(_,i)=>item(`partial-${i}`,{amount:i<8?150:-1,payment_source_id:i%2?14:6}));
-  const partial=await batch(rows);assert.equal(partial.succeeded,8);assert.equal(partial.failed,2);assert.equal(partial.errors.length,2);assert.equal(count(db),8);
+  const partial=await batch(rows);assert.equal(partial.succeeded,8,await bulkDiagnostic(partial,8,'succeeded'));assert.equal(partial.failed,2);assert.equal(partial.errors.length,2);assert.equal(count(db),8);
   const fifty=Array.from({length:50},(_,i)=>item(`fifty-${i}`,{payment_source_id:[6,7,8,14][i%4]}));
-  const first=await batch(fifty);assert.equal(first.created,50);assert.equal(first.failed,0);assert.equal(count(db),58);
-  const replay=await batch(fifty);assert.equal(replay.already_exists,50);assert.equal(count(db),58);
+  const first=await batch(fifty);assert.equal(first.created,50,await bulkDiagnostic(first,50,'created'));assert.equal(first.failed,0);assert.equal(count(db),58);
+  const replay=await batch(fifty);assert.equal(replay.already_exists,50,await bulkDiagnostic(replay,50,'already_exists'));assert.equal(count(db),58);
 });
 
 test('imported installments remain reviewable individual charges; no future siblings and whole-purchase overlap stays held', async () => {
@@ -148,11 +184,79 @@ test('canonical observation hashes preserve Unicode, exact decimals, FX provenan
 after(() => { if (started) run(['rm', '-f', container]); });
 
 test('application decision posts exact cash and preserves replay, conflict and separate same-source purchases', async () => {
-  const db = createCase(), r = await ingest(db, item('first'));
-  assert.equal(r.outcome, 'created', JSON.stringify(r)); assert.equal(count(db), 1);
+  const db = createCase();
+  const trace = [];
+  const r = await core.external(dbClient(db, trace), item('first'));
+  const diagnostic = r.outcome === 'created' ? undefined : JSON.stringify({
+    result: r, rpc: trace, committedTransactionsAtFailure: count(db),
+  });
+  assert.equal(r.outcome, 'created', diagnostic); assert.equal(count(db), 1);
   assert.equal((await ingest(db, item('first'))).replayed, true);
   assert.equal((await ingest(db, item('first', { amount: 151 }))).reason_code, 'idempotency_key_conflict');
   assert.equal((await ingest(db, item('second'))).outcome, 'created'); assert.equal(count(db), 2);
+});
+
+test('lost response after committed ingestion recovers exactly one posting with the frozen identity', async () => {
+  const db = createCase();
+  const client = dbClient(db);
+  const body = item('lost-commit-response');
+  let actualCommit;
+  const lostReply = {
+    ...client,
+    async rpc(name, args) {
+      const result = await client.rpc(name, args);
+      if (name !== 'ingestion_core_commit' || result.error) return result;
+      actualCommit = result.data;
+      return new Promise(() => {}); // The database committed. The transport lost its reply.
+    },
+  };
+
+  const unknown = await core.external(lostReply, body);
+  assert.equal(unknown.reason_code, 'persistence_unavailable');
+  assert.equal(unknown.commit_state, 'unknown');
+  assert.equal(unknown.financial_posted, null);
+  assert.equal(actualCommit?.outcome, 'created');
+  assert.equal(count(db), 1);
+
+  const replay = await core.external(client, body);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.transaction_id, actualCommit.transaction_id);
+  assert.equal(count(db), 1);
+});
+
+test('an unconfirmed in-flight ingestion can commit after a zero-row observation and replay once', async () => {
+  const db = createCase();
+  const client = dbClient(db);
+  const body = item('pending-commit-after-timeout');
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let pendingCommit, completed;
+  const queuedTransport = {
+    ...client,
+    rpc(name, args) {
+      if (name !== 'ingestion_core_commit') return client.rpc(name, args);
+      pendingCommit = gate.then(() => client.rpc(name, args));
+      return pendingCommit;
+    },
+  };
+  try {
+    const unknown = await core.external(queuedTransport, body);
+    assert.equal(unknown.commit_state, 'unknown');
+    assert.equal(unknown.reason_code, 'persistence_unavailable');
+    assert.equal(unknown.financial_posted, null);
+    assert.ok(pendingCommit);
+    assert.equal(count(db), 0);
+  } finally {
+    release();
+    completed = await pendingCommit;
+  }
+  const { data, error } = completed;
+  assert.ifError(error);
+  assert.equal(data.outcome, 'created');
+  const replay = await core.external(client, body);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.transaction_id, data.transaction_id);
+  assert.equal(count(db), 1);
 });
 
 test('approved refund change supports every method without broadening income; WHOP is ordinary synthetic evidence', async () => {

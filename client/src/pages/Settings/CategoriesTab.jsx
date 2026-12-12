@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { IncomeConfigurationDialog } from '../../features/budget';
 import { Tag } from 'lucide-react';
 import {
   Alert,
   ConfirmDialog,
   Dialog,
   Select,
+  SecondaryButton,
   TextArea,
   TextField,
 } from '../../components/ui';
@@ -22,7 +24,7 @@ import {
   SettingsSkeleton,
   SettingsStatusBadge,
   SettingsToolbar,
-} from './SettingsComponents';
+} from '../../components/settings/SettingsComponents';
 
 const TYPE_LABELS = {
   expense: 'הוצאה',
@@ -37,12 +39,14 @@ const initialForm = {
   isActive: true,
 };
 
-const CategoriesTab = () => {
+const CategoriesTab = ({closeCategory} = {}) => {
+  const query = new URLSearchParams(window.location.search);
+  const [incomeSettings,setIncomeSettings] = useState(query.get('income') === 'sources' ? 'sources' : null);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [mutationError, setMutationError] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [showInactive, setShowInactive] = useState(Boolean(closeCategory));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [form, setForm] = useState(initialForm);
@@ -50,6 +54,9 @@ const CategoriesTab = () => {
   const [saving, setSaving] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState(null);
 
+  useEffect(()=>{
+    if (!loading && closeCategory) document.getElementById('category-edit-'+closeCategory)?.focus();
+  },[loading,closeCategory]);
   const loadCategories = useCallback(async () => {
     setLoadError(false);
     try {
@@ -176,6 +183,8 @@ const CategoriesTab = () => {
         onAdd={openCreate}
       />
 
+      <SecondaryButton type="button" onClick={()=>setIncomeSettings('sources')}>מקורות הכנסה וכיסוי היסטורי</SecondaryButton>
+      {incomeSettings && <IncomeConfigurationDialog categoryId={incomeSettings==='sources' ? null : incomeSettings} initialMonth={query.get('month')} onClose={()=>setIncomeSettings(null)}/>}
       {mutationError && <Alert variant="error" urgent>{mutationError}</Alert>}
 
       {displayedCategories.length === 0 ? (
@@ -208,6 +217,8 @@ const CategoriesTab = () => {
                   </>
                 )}
                 editLabel={`עריכת הקטגוריה ${category.name}`}
+                extraActions={category.type==='income' && <SecondaryButton type="button" onClick={()=>setIncomeSettings(String(category.id))}>הגדרות תחזית · {category.name}</SecondaryButton>}
+                editId={`category-edit-${category.id}`}
                 onEdit={() => openEdit(category)}
                 onDeactivate={() => setDeactivateTarget(category)}
                 onReactivate={() => handleReactivate(category)}

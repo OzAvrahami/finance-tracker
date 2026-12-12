@@ -425,6 +425,13 @@ function loadControllerWithFake(controllerRelPath, fakeSupabase) {
     } }) : fakeSupabase;
   require.cache[supabasePath].exports = require('./coreProtocol').withCoreProtocol(client);
 
+  if (controllerRelPath === './budgetHandlers') {
+    // Each split handler captures the database client when its module loads.
+    const directory = require('node:path').resolve(__dirname, '../../modules/budget/http');
+    for (const id of Object.keys(require.cache)) {
+      if (require('node:path').dirname(id) === directory && id.endsWith('Handlers.js')) delete require.cache[id];
+    }
+  }
   const controller = require(controllerPath);
 
   delete require.cache[controllerPath];

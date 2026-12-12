@@ -6,7 +6,7 @@ Formal release tracking begins with **v0.9.0**, the first formally tracked Finan
 
 This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and will use semantic-version-style tracking for formal releases.
 
-> [v2.2.0](https://github.com/OzAvrahami/finance-tracker/releases/tag/v2.2.0) is the latest published release as of 2026-11-22. v3.0.0 is prepared and unpublished.
+> [v3.0.0](https://github.com/OzAvrahami/finance-tracker/releases/tag/v3.0.0) was published on 2026-11-22.
 
 ## [Unreleased]
 
@@ -37,6 +37,42 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - #90: Replace the Wallet Amount App Intent boundary with directly mapped String and strict, explicit ILS parsing. Unsupported formats produce bounded local structural diagnostics without retaining monetary text. Remove temporary probes; preserve local-first capture and disabled-ingestion holds. Owner configuration mapping is confirmed; permanent-action synthetic and real Wallet runtime verification remain pending.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
+
+## [4.0.0] - Prepared (unpublished)
+
+Prepared on 2026-12-10 against the published v3.0.0 release. The owner accepted the local Budget architecture and functionality and selected this coordinated Major candidate. Production acceptance and publication are pending. [Release notes](docs/history/RELEASE_4_0_0.md)
+
+### Breaking change
+
+- Budget monetary commands require authenticated intent registration before the first financial submission, including for clients that already sent UUIDs. The same registration recovers a lost reply. A recorded historical operation requires verified ownership, its original command type and its original fingerprint. Shared historical UUIDs can recover each uniquely identified operation without posting money. Budget funding, category lifecycle, reallocation, generic reversal, month copy and recurring initialization use backend JavaScript decisions with guarded persistence. Allocation reductions check exact net spending after refunds. A fractional agora blocks the whole recurring reduction and identifies the affected month and category. Ordinary month close is blocked after a prior close, including a fully reversed one. Authorized replay preserves the original result. A subsequent close requires historical correction and review. This breaking contract requires a coordinated client, backend and schema cutover (#110, #94, #103, Budget portion of #99).
+
+### Added and changed
+
+- Historical Budget review can redistribute the attribution of a verified Savings deposit within its source month. The owner previews and confirms a balanced allocation movement, with linked account, original cash amount, funding capacity and recovery evidence. Unfunded variances and undeposited amounts stay visible. The disposable rehearsal retains the existing cash-linked reversal protection (#110 AC28, Budget portion of #99).
+
+- Budget close previews now use server-calculated cumulative balances when several categories transfer to the same Savings account. The close error identifies the outstanding funding amount and month. Budget category summaries use the server’s reviewed balances and release capacities. Copying a verified carryover-only category now preserves the absence of a spending plan, so the destination can still show its known monthly total. A loopback-only owner rehearsal covers the December replacement, final income and protected re-close in the normal app (#110, #94, #103; Budget portion of #99).
+
+- Historical Budget reviews show the original close, corrected receipts and expenses, and affected destination months. In a disposable rehearsal, a registered correction can compensate income funding or re-close a fully reversed month using its recorded disposition and destination. A change to current category settings leaves the historical destination intact (#110, #94, #103).
+
+- In the local Budget rehearsal, a verified owner can replace specific imported funding entries while approving a monthly income forecast. The preview shows the net change, safe debit, retained allocations and outstanding funding gap. The approval preserves the original imports and links them to the signed adjustment (#110, #94).
+
+- Budget month-close review (#103, #110). The local review identifies the category and setting that block closure, distinguishes projected transfers from completed history, and preserves exact final income evidence in the registered close receipt. Owners can acknowledge or revoke a specific unposted provider observation for the selected month. Changed evidence requires renewed review. Proposed migration 074 reuses the existing operation history. Forecast-funded execution remains restricted to disposable rehearsals.
+
+- The monthly Budget dashboard separates financial income and expenses from posted funding, incoming carryover, supported allocation capacity and funding gaps. Owners can inspect source-level receipts and open the existing review and funding workflows. Copied categories preserve an established destination spending plan, including zero, or inherit the verified source plan as of the copy. The dashboard identifies categories whose historical evidence needs review. Proposed migration 073 exposes existing operation facts for this read (#110, #94, Budget scope of #99).
+
+- Budget income receipt reconciliation (#110, Budget scope of #99). Review partial and final receipts, unexpected income, outstanding expectations and linked advances in Hebrew. The backend floors the exact monthly income once, retains the fractional remainder and posts signed changes through the canonical funding ledger. Proposed migration 072 captures changes with their originating writes and stores review, recovery and closed-month evidence. Funded publication is available only in the isolated test rehearsal. The coordinated release retains its Major API impact.
+
+- Monthly Budget income forecasts (#110). Review the three preceding calendar months, their coverage, exclusions and source averages. Save a draft, compare it with the original suggestion and preview the impact of approval or revision. Funded publication remains gated in the normal application. Proposed migration 071 preserves reviewed snapshots and uses the existing registered funding command transaction.
+
+- Budget income configuration (#110, Budget portion of #99). Owners can opt income categories into historical forecasts, exclude or restore an individual posted receipt, identify multiple sources in one category, and explicitly attest historical coverage. Settings have actor-attributed history and preserve reported income, account balances, and Budget funding. Requires proposed migration 070 and its matching backend.
+
+- Monthly Budget funding management (#94, #110). The Hebrew Budget screen shows signed funding history, legacy provenance, transfers, reversals and retained allocations. Owners can add funding, deduct an amount or confirm a new total against a fresh preview. Adjustments keep the canonical ledger and authenticated receipt. The backend tracks a signed funding target and settles an outstanding reduction inside the same transaction as new funding or released allocations. A funding gap blocks month close. Requires proposed migration 069 after 067 and 068. The coordinated Budget API retains its Major release impact. Owner verification is pending.
+
+- Budget annual and monthly category reports now read one consistent snapshot and include every eligible row in the requested year. Category settings validate unused-balance choices in the backend and reject a save if its inputs changed. Retrying an unchanged manual funding addition in the open form reuses its operation identity. These coordinated changes for #110, #94, #103 and the Budget portion of #99 require the matching backend and proposed migration 067.
+
+### Fixed
+
+- Shopping migration 063 integrity verification now requires the exact locally requalified canonical LF source in both offline guards. The generator also checks the retained SQL body digest. [Qualification](docs/architecture/SHOPPING_063_REQUALIFICATION.md)
 
 ## [3.0.0] - Prepared (unpublished)
 

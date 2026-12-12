@@ -53,7 +53,15 @@ before(async () => {
   run(['run', '-d', '--rm', '--name', container, '--label', 'finance.disposable=sav07-test', '-e', 'POSTGRES_PASSWORD=local_test_only', 'postgres:16-alpine']); created = true;
   const i = JSON.parse(run(['inspect', container]).stdout)[0];
   assert.equal(i.Config.Labels['finance.disposable'], 'sav07-test'); assert.equal(i.Config.Image, 'postgres:16-alpine'); assert.equal(Object.keys(i.HostConfig.PortBindings || {}).length, 0);
-  for (let n = 0; n < 60; n++) { if (run(['exec', container, 'pg_isready', '-U', 'postgres'], undefined, true).status === 0) break; await wait(200); }
+  // The image uses a socket-only temporary server during initialization.
+  // Wait for the permanent listener before creating the disposable databases.
+  let ready = false;
+  for (let n = 0; n < 60; n++) {
+    ready = run(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], undefined, true).status === 0;
+    if (ready) break;
+    await wait(200);
+  }
+  assert.equal(ready, true, 'Final disposable PostgreSQL listener must be accepting connections');
   sql('postgres', 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE DATABASE sav07_baseline;');
   sql('sav07_baseline', baseline);
   sql('sav07_baseline', 'GRANT SELECT,INSERT,DELETE ON transactions TO service_role; GRANT SELECT ON categories,payment_sources,loan_payments TO service_role; GRANT INSERT,UPDATE ON loan_payments TO service_role; GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;');

@@ -1,57 +1,26 @@
-import { isCalendarDate } from './calendarDate';
 import { getMonthRange } from './dateRange';
+import { isCalendarDate } from './calendarDate';
 import { cashFlowLabels } from './savingsReporting';
+import { originKeys, budgetOriginParams, readBudgetOrigin } from '../features/budget/navigation/budgetOrigin';
 
-export const DEFAULT_TRANSACTION_SORT = { key: 'transaction_date', direction: 'desc' };
+const DEFAULT_TRANSACTION_SORT = { key: 'transaction_date', direction: 'desc' };
+
 const keys = ['month', 'from', 'to', 'categoryId', 'uncategorized', 'paymentSourceId', 'search', 'sortBy', 'sortDirection', 'savingsAccountId', 'savingsFlow'];
-const originKeys = ['origin', 'budgetMonth', 'budgetSection', 'budgetCategory'];
-export const isBudgetMonth = value => typeof value === 'string' && isCalendarDate(`${value}-01`);
 
-// Origin is independent of editable list criteria. Invalid origin is discarded as
-// a unit, never used as an arbitrary return URL and never invalidates list filters.
-export function readBudgetOrigin(params) {
-  if (originKeys.some(key => params.getAll(key).length !== 1)) return null;
-  const category = params.get('budgetCategory');
-  if (params.get('origin') !== 'budget' || !isBudgetMonth(params.get('budgetMonth'))
-    || params.get('budgetSection') !== 'unbudgeted'
-    || !(category === 'uncategorized' || (/^[1-9]\d*$/.test(category) && Number.isSafeInteger(Number(category))))) return null;
-  return { month: params.get('budgetMonth'), section: 'unbudgeted', category };
-}
-
-export function budgetOriginParams(origin) {
-  return new URLSearchParams({ origin: 'budget', budgetMonth: origin.month,
-    budgetSection: origin.section, budgetCategory: origin.category });
-}
-
-export const budgetDestination = origin => `/budget?${new URLSearchParams({
-  month: origin.month, section: origin.section, category: origin.category,
-})}`;
-
-export function budgetReviewDestination(month, categoryId) {
-  const params = budgetOriginParams({ month, section: 'unbudgeted', category: String(categoryId ?? 'uncategorized') });
-  params.set('month', month);
-  params.set(categoryId == null ? 'uncategorized' : 'categoryId', categoryId == null ? '1' : String(categoryId));
-  return `/transactions?${params}`;
-}
-
-export function readBudgetTarget(params) {
-  if (['month', 'section', 'category'].some(key => params.getAll(key).length !== 1)) return null;
-  return readBudgetOrigin(new URLSearchParams({ origin: 'budget', budgetMonth: params.get('month'),
-    budgetSection: params.get('section'), budgetCategory: params.get('category') }));
-}
 const validId = value => value === 'all' || (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
+
 // Savings IDs are PostgreSQL bigint strings, not UUIDs. Keep them exact even
 // beyond Number.MAX_SAFE_INTEGER and reject values outside the database range.
 const validAccount = value => value === 'all'
   || (/^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n);
 
-export const defaultTransactionCriteria = () => ({
+const defaultTransactionCriteria = () => ({
   dateRange: getMonthRange(), selectedCategory: 'all', selectedPaymentSource: 'all',
   selectedSavingsAccount: 'all', savingsFlow: 'all', searchText: '',
   showUncategorizedOnly: false, sortConfig: DEFAULT_TRANSACTION_SORT,
 });
 
-export function readTransactionCriteria(params, { strict = false } = {}) {
+function readTransactionCriteria(params, { strict = false } = {}) {
   const defaults = defaultTransactionCriteria();
   if (keys.some(key => params.getAll(key).length > 1)) return null;
   if (strict && [...params.keys()].some(key => !keys.includes(key) && !originKeys.includes(key))) return null;
@@ -80,7 +49,7 @@ export function readTransactionCriteria(params, { strict = false } = {}) {
   };
 }
 
-export function transactionCriteriaParams(criteria, origin = null) {
+function transactionCriteriaParams(criteria, origin = null) {
   const params = new URLSearchParams({
     from: criteria.dateRange.start, to: criteria.dateRange.end,
     categoryId: criteria.selectedCategory, paymentSourceId: criteria.selectedPaymentSource,
@@ -92,11 +61,11 @@ export function transactionCriteriaParams(criteria, origin = null) {
   return params;
 }
 
-export const transactionsDestination = (criteria, origin = null) => `/transactions?${transactionCriteriaParams(criteria, origin)}`;
+const transactionsDestination = (criteria, origin = null) => `/transactions?${transactionCriteriaParams(criteria, origin)}`;
 
 // Only this route and its validated criteria are trusted. No history traversal,
 // persistent preferences, arbitrary destination, cursors or cached rows.
-export function transactionReturnDestination(params) {
+function transactionReturnDestination(params) {
   if (params.getAll('returnTo').length !== 1) return '/transactions';
   const raw = params.get('returnTo');
   if (raw !== '/transactions' && !raw.startsWith('/transactions?')) return '/transactions';
@@ -106,3 +75,17 @@ export function transactionReturnDestination(params) {
   const criteria = readTransactionCriteria(url.searchParams, { strict: true });
   return criteria ? transactionsDestination(criteria, readBudgetOrigin(url.searchParams)) : '/transactions';
 }
+
+export { isBudgetMonth } from '../features/budget/navigation/budgetOrigin';
+
+export { readBudgetOrigin } from '../features/budget/navigation/budgetOrigin';
+
+export { budgetOriginParams } from '../features/budget/navigation/budgetOrigin';
+
+export { budgetDestination } from '../features/budget/navigation/budgetOrigin';
+
+export { budgetReviewDestination } from '../features/budget/navigation/budgetOrigin';
+
+export { readBudgetTarget } from '../features/budget/navigation/budgetOrigin';
+
+export { DEFAULT_TRANSACTION_SORT, defaultTransactionCriteria, readTransactionCriteria, transactionCriteriaParams, transactionsDestination, transactionReturnDestination };

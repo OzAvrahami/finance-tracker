@@ -61,7 +61,7 @@ exist. No CAL transition, notification infrastructure or app distribution is imp
 | --- | --- | --- |
 | Transactions | Canonical cash/card rows; exclude voided cash from live readers. Item pricing uses exact minor units; ordinary installments may expand siblings, Loan links alone do not imply repayment. | [transactionController](../../server/controllers/transactionController.js), [pricing](../../server/utils/transactionPricing.js) |
 | Loans | loan_payments is principal-aware accounting; legacy calculation remains supported. Manual/due/payoff/irregular commands lock and reconcile in PostgreSQL. Ancillary linked cash is not principal. | [loanPaymentService](../../server/services/loanPaymentService.js), migrations 008-015 |
-| Budget | Funding entries change available envelope; movements allocate it; operations/items explain decisions, not another money total. Actuals derive from eligible canonical transactions. | [budgetService](../../server/services/budgetService.js), migrations 017-028 |
+| Budget | Funding entries change available envelope; movements allocate it; operations/items explain decisions, not another money total. Actuals derive from eligible canonical transactions. | [Budget module](../../server/modules/budget/README.md), migrations 017-028 |
 | Savings | Named account/entry ledger is held balance and realized interest; linked transactions alone are cash. Immutable reversals/replacements, void guards and occurrence claims protect history. | [Savings contract](SAVINGS_V1_3_0_SPEC.md), migrations 030-035 |
 | APY | Sources and observations provide provenance/idempotency; transactions remain the financial record. Attachment creates no second cash event. | [APY contract](APPLE_PAY_TRANSACTION_RECONCILIATION.md), migration 036 |
 | FlowLink | Device credentials and immutable card bindings authorize one APY source; money-time authorization is atomic with ingestion. | [native contract](FLOWLINK_NATIVE_INGESTION_CONTRACT.md), migrations 037-038 |
@@ -145,3 +145,7 @@ The main accounting risks retained for focused future work are non-atomic rich
 transaction/Shopping side effects, legacy Loan compatibility, CPI-indexed Loans
 excluded from automatic generation, incomplete external-adapter convergence and
 single-owner financial authorization. File organization does not resolve these risks.
+
+## Budget module
+
+The [backend module](../../server/modules/budget/README.md) and [frontend feature](../../client/src/features/budget/README.md) specify Budget ownership, public interfaces and runtime dependencies. Express mounts the authenticated Budget router and starts the gated reconciliation worker. The client shell supplies the route, session and navigation. The [approved file architecture audit](BUDGET_FILE_ARCHITECTURE_AUDIT.md) records the design and its baseline. The [structural verification register](BUDGET_STRUCTURAL_VERIFICATION.md) records implementation evidence and acceptance status.

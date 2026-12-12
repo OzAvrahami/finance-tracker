@@ -1,3 +1,4 @@
+import { BudgetCommandRecovery } from '../features/budget';
 import { useCallback, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { LogOut, Menu, Sparkles } from 'lucide-react';
@@ -183,6 +184,7 @@ const ShellFrame = ({ route, pathname }) => {
           showGlobalAdd={!route.hideGlobalAdd}
         />
         <div className={`shell-page-content${route.key === 'dashboard' ? ' is-dashboard' : ''}`}>
+          <BudgetCommandRecovery key={user?.id} actor={user?.id} />
           <Outlet />
         </div>
       </main>

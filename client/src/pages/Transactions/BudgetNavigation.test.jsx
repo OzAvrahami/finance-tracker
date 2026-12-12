@@ -2,16 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import Budget from "../Budget/Budget";
+import Budget from "../../features/budget/dashboard/BudgetPage";
 import Transactions from './Transactions';
 import AddTransaction from '../AddTransaction/AddTransaction';
 import { PageHeaderContext } from '../../context/PageHeaderContext';
 import * as api from '../../services/api';
 
-vi.mock('../../services/api', async importOriginal => {
-  const api = await importOriginal();
-  return Object.fromEntries(Object.keys(api).map(name => [name, vi.fn()]));
+const { mockExports } = vi.hoisted(() => {
+  const functions = new Map();
+  return { mockExports: async load => Object.fromEntries(Object.keys(await load()).map(name => {
+    if (!functions.has(name)) functions.set(name, vi.fn());
+    return [name, functions.get(name)];
+  })) };
 });
+vi.mock('../../services/api', mockExports);
+vi.mock('../../services/householdReferences', mockExports);
+vi.mock('../../features/budget/services/budgetApi', mockExports);
 
 let transaction;
 let budgetRows;
@@ -170,4 +176,3 @@ describe('Budget context on the real Budget / Transactions / editor routes', () 
     expect(screen.getByLabelText('חודש התקציב')).toHaveValue('2026-09');
   });
 });
-

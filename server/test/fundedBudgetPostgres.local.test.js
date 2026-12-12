@@ -274,15 +274,24 @@ test('full_schema creates the funded foundation cleanly from an empty database',
       to_regclass('public.budget_funding_actions') IS NULL,
       to_regclass('public.budget_unbudgeted_resolution_events') IS NULL,
       to_regprocedure('public.get_funded_budget_month(text)') IS NOT NULL,
-      to_regprocedure('public.apply_budget_month_disposition(text,uuid,text,text)') IS NOT NULL,
-      to_regprocedure('public.apply_budget_deficit_resolution(text,bigint,jsonb,uuid,text,text)') IS NOT NULL,
-      to_regprocedure('public.apply_budget_unbudgeted_resolution(text,bigint,numeric,jsonb,uuid,text,text)') IS NOT NULL,
-      to_regprocedure('public.get_budget_month_and_recurring_default_preview(text,bigint,numeric)') IS NOT NULL,
-      to_regprocedure('public.set_budget_month_and_recurring_default(text,bigint,numeric,uuid,text,text)') IS NOT NULL,
+      (to_regprocedure('public.apply_budget_month_disposition(text,uuid,text,text)') IS NULL AND
+        to_regprocedure('public.persist_budget_disposition(uuid,jsonb)') IS NOT NULL),
+      to_regprocedure('public.apply_budget_deficit_resolution(text,bigint,jsonb,uuid,text,text)') IS NULL,
+      to_regprocedure('public.apply_budget_unbudgeted_resolution(text,bigint,numeric,jsonb,uuid,text,text)') IS NULL,
+      to_regprocedure('public.get_budget_month_and_recurring_default_preview(text,bigint,numeric)') IS NULL,
+      to_regprocedure('public.set_budget_month_and_recurring_default(text,bigint,numeric,uuid,text,text)') IS NULL,
+      to_regprocedure('public.persist_budget_override(text,uuid,jsonb)') IS NOT NULL,
+      to_regprocedure('public.budget_recurring_change_facts(text,bigint,boolean)') IS NOT NULL,
+      to_regprocedure('public.persist_budget_expense_resolution(text,uuid,jsonb)') IS NOT NULL,
+      to_regprocedure('public.budget_resolution_facts(text,bigint)') IS NOT NULL,
       to_regprocedure('public.validate_budget_recurring_propagation_item()') IS NOT NULL,
-      to_regprocedure('public.remove_funded_budget(bigint,uuid,text)') IS NOT NULL;
+      to_regprocedure('public.remove_funded_budget(bigint,uuid,text)') IS NULL,
+      to_regprocedure('public.persist_budget_category_effect(text,uuid,jsonb)') IS NOT NULL,
+      to_regprocedure('public.commit_owned_budget_command(uuid,uuid,uuid,text,text,jsonb)') IS NOT NULL,
+      to_regprocedure('public.persist_budget_recurring_initialization(uuid,jsonb)') IS NOT NULL,
+      to_regprocedure('public.initialize_budget_recurring_defaults(text,uuid,text)') IS NULL;
   `).stdout.trim();
-  assert.equal(objects, 't|t|t|t|t|t|t|t|t|t|t|t|t|t|t|t|t');
+  assert.equal(objects, Array(25).fill('t').join('|'));
 });
 
 test('preflight rejects invalid month and rolls the transaction back', () => {

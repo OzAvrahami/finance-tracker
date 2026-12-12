@@ -6,7 +6,7 @@ import Transactions from './pages/Transactions';
 import AddTransaction from './pages/AddTransaction';
 import LegoCollection from './pages/LegoCollection';
 import Loans from './pages/Loans';
-import Budget from './pages/Budget';
+import Budget from './features/budget';
 import ShoppingReceiptPage, { ShoppingListRoute } from './pages/Shopping/ShoppingReceiptPage';
 import ShoppingLists from './pages/Shopping';
 import Tasks from './pages/Tasks';

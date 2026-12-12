@@ -28,6 +28,7 @@ import {
 import Settings from './Settings';
 import { version as appVersion } from '../../../package.json';
 
+vi.mock('../../features/budget/services/budgetApi', async () => ({ ...await import('../../services/api') }));
 vi.mock('../../services/api', () => ({
   createAdminShoppingCatalogCategory: vi.fn(),
   createAdminShoppingListType: vi.fn(),

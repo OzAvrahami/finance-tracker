@@ -1,17 +1,10 @@
 'use strict';
 
 // Produces reviewed SQL only. No network, credential discovery or execution.
-const fs = require('node:fs');
-const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { removeFunctions, retainFunctions } = require('../modules/shopping/shared/migrationReadiness');
-const sources = Object.freeze([
-  ['060_shopping_hierarchy_persistence.sql','0d088ec3c0851c1f38badcef6afa32381cfc1b3b075226975af26a193e0aa66e','20261110200708'],
-  ['061_shopping_category_contract.sql','4e19c45dc4f02c3c47ad7249f2752d587a4c6a45147047927307a2b940f545bb','20261111175902'],
-  ['062_shopping_administration_contract.sql','00ffef70764d50661fd23b82fe262a4e0a165121b8540ef59ef23bc7e45d661d','20261111190541'],
-  ['063_shopping_workflow_persistence.sql','6b87a2e9751ea6f0e03af52d65c7025426d009653b2e0d88c61a67e71584de7d','20261111203921'],
-]);
+const { sources, readMigration, workflowBodySha256 } = require('../modules/shopping/cutover/migrationSources');
 const project = 'ohhvzveyreolguztcnqx';
 const quote = value => "'" + String(value).replaceAll("'", "''") + "'";
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -24,10 +17,8 @@ function preservationMask(table) {
   return '';
 }
 function derivedBodies() {
-  return sources.map(([file, expected]) => {
-    const bytes = fs.readFileSync(path.join(__dirname, '../migrations', file));
-    assert.equal(hash(bytes), expected, 'Migration source hash mismatch');
-    const text = bytes.toString('utf8').replaceAll('\r\n','\n');
+  return sources.map(([file]) => {
+    const text = readMigration(file);
     const boundary = text.indexOf('END $$;\n');
     assert(boundary > 0 && boundary < 1200);
     const guard = text.slice(0,boundary+8);
@@ -39,6 +30,9 @@ function derivedBodies() {
       assert.equal(body.split(original).length,2);
       // Same next generated ID, but transactional RESTART rolls back with DDL.
       body = body.replace(original,"EXECUTE format('ALTER SEQUENCE %s RESTART WITH %s',pg_get_serial_sequence('public.shopping_catalog_categories','id'),(SELECT greatest(1,max(id))+1 FROM public.shopping_catalog_categories));");
+    }
+    if (file === '063_shopping_workflow_persistence.sql') {
+      assert.equal(hash(body), workflowBodySha256, 'Qualified 063 SQL body hash mismatch');
     }
     assert(!/^COMMIT;/m.test(body));return body;
   });
@@ -107,7 +101,13 @@ ${check("NOT EXISTS(SELECT id,parent_id,is_active FROM shopping_catalog_categori
 ${removeFunctions.map(s=>check(`to_regprocedure(${quote(s)}) IS NULL`,'shopping_retirement_failed')).join('\n')}
 ${check("NOT EXISTS(SELECT 1 FROM shopping_cutover_functions f WHERE pg_get_functiondef(to_regprocedure(f.signature)) IS DISTINCT FROM f.definition)",'shopping_retained_function_changed')}
 ${postAssertions}
-${sources.map(([name,source,version],i)=>`INSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES(${quote(version)},${quote(name.slice(0,-4))},ARRAY[${quote('Issue #102 owner-authorized production derivation; source SHA256 '+source+'; derived body SHA256 '+hash(bodies[i])+'; mapping SHA256 7b4b0547363ebd6066aca8cee5871467cb0a1db1ed6271c36b7de80a6f8d4fdf; backup waived; bounded atomic bundle')}]);`).join('\n')}
+${sources.map(([name,source,version],i)=>{
+  const requalified = name === '063_shopping_workflow_persistence.sql';
+  const origin = requalified ? 'Local disposable requalification of v3.0.0 migration 063' : 'Issue #102 owner-authorized production derivation';
+  const scope = requalified ? 'local verification only' : 'backup waived';
+  const evidence = origin+'; source SHA256 '+source+'; derived body SHA256 '+hash(bodies[i])+'; mapping SHA256 7b4b0547363ebd6066aca8cee5871467cb0a1db1ed6271c36b7de80a6f8d4fdf; '+scope+'; bounded atomic bundle';
+  return `INSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES(${quote(version)},${quote(name.slice(0,-4))},ARRAY[${quote(evidence)}]);`;
+}).join('\n')}
 NOTIFY pgrst,'reload schema';
 COMMIT;
 `;

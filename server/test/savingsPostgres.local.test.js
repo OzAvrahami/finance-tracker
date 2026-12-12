@@ -61,7 +61,7 @@ before(async () => {
   assert.equal(inspected.Config.Image, 'postgres:16-alpine');
   assert.equal(Object.keys(inspected.HostConfig.PortBindings || {}).length, 0);
   for (let i = 0; i < 30; i += 1) {
-    if (docker(['exec', container, 'pg_isready', '-U', 'postgres'], undefined, true).status === 0) break;
+    if (docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], undefined, true).status === 0) break;
     await delay(200);
   }
   sql('postgres', 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE DATABASE savings_baseline;');

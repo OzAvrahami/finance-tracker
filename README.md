@@ -8,13 +8,9 @@ SwiftUI FlowLink companion in the same repository.
 **Start with the [documentation index](docs/README.md)** for setup, architecture,
 database guidance, operator instructions and historical evidence.
 
-[v2.2.0 is the latest published release](https://github.com/OzAvrahami/finance-tracker/releases/tag/v2.2.0).
-It adds the dedicated Shopping receipt review page and substitution shortcuts (#95, PR #105).
-Owner review with the original Osher Ad receipt and live-provider OCR remain unverified.
+[v3.0.0 is the latest published release](https://github.com/OzAvrahami/finance-tracker/releases/tag/v3.0.0). It added per-line Shopping receipt match approval and retired expense creation at checkout.
 
-[v3.0.0 is prepared locally and unpublished](CHANGELOG.md#300---prepared-unpublished).
-It adds per-line receipt match approval and retires expense creation at Shopping checkout.
-A purchase can close with an existing expense link or without a link (#106 and #107, PR #108).
+[v4.0.0 is prepared locally and unpublished](docs/history/RELEASE_4_0_0.md). The owner accepted the coordinated Budget architecture and local functionality. Production cutover, acceptance and publication have separate gates.
 
 The application is privately controlled and does not provide multi-user tenant isolation.
 The [v2.0.0 preparation record](docs/history/RELEASE_2_0_0.md) documents the Shopping

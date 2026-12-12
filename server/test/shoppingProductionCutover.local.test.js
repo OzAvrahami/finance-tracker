@@ -24,7 +24,15 @@ test('production derivation: guarded full migration, exact preservation and tran
     const snapshot=()=>JSON.parse(sql("SELECT jsonb_build_object('rows',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM shopping_list_items t),'cash',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM transactions t),'seq',(SELECT jsonb_build_array(last_value,is_called) FROM shopping_catalog_categories_id_seq),'ledger',(SELECT jsonb_agg(to_jsonb(t) ORDER BY version) FROM supabase_migrations.schema_migrations t))"));
     const before=snapshot();
     await t.test('missing owner authorization and wrong target fail before SQL',()=>{
-      assert.notEqual(env.sql(check('NULL', 'null_guard_rejected'),true).status,0);
+      sql(check('TRUE', 'mandatory_safety_check'));
+      for (const predicate of ['FALSE', 'NULL::boolean']) {
+        const failed = env.sql(check(predicate, 'mandatory_safety_check'), true);
+        assert.notEqual(failed.status, 0);
+        assert.match(failed.stderr, /mandatory_safety_check/);
+      }
+      const evaluationError = env.sql(check('(1/0)=1', 'mandatory_safety_check'), true);
+      assert.notEqual(evaluationError.status, 0);
+      assert.match(evaluationError.stderr, /division by zero/);
       assert.throws(()=>buildBundle({...options,ownerAuthorization:''}));
       assert.throws(()=>buildBundle({...options,targetProject:'foreign'}));
     });
@@ -40,11 +48,25 @@ test('production derivation: guarded full migration, exact preservation and tran
       assert.deepEqual(snapshot(),before);
     });
     await t.test('unexpected ledger and unexplained data fingerprint reject',()=>{
+      sql('DELETE FROM supabase_migrations.schema_migrations');
+      const emptyLedgerState = snapshot();
+      assert.equal(emptyLedgerState.ledger, null);
+      const missingLedger = env.sql(buildBundle(options), true);
+      assert.notEqual(missingLedger.status, 0);
+      assert.match(missingLedger.stderr, /shopping_ledger_drift/);
+      assert.deepEqual(snapshot(), emptyLedgerState);
+      sql("INSERT INTO supabase_migrations.schema_migrations(version,name) VALUES('20261109184027','059_manual_owner_refunds')");
       assert.notEqual(env.sql(buildBundle({...options,ledger:[{...ledger[0],version:'unexpected'}]}),true).status,0);
       assert.notEqual(env.sql(buildBundle({...options,baseline:baseline.map((r,i)=>i? r:{...r,hash:'0'.repeat(32)})}),true).status,0);
       assert.deepEqual(snapshot(),before);
     });
     await t.test('failure after all four bodies rolls back DDL, rows, ledger AND sequence state',()=>{
+      const unknown = env.sql(buildBundle({ ...options, postAssertions: check('NULL::boolean', 'postcondition_unknown') }), true);
+      assert.notEqual(unknown.status, 0);
+      assert.match(unknown.stderr, /postcondition_unknown/);
+      assert.deepEqual(snapshot(), before);
+      assert.equal(sql("SELECT to_regnamespace('shopping_private') IS NULL"), 't');
+      assert.equal(sql("SELECT count(*) FROM pg_trigger WHERE tgname='shopping_cutover_fence' AND NOT tgisinternal"), '15');
       const failed=env.sql(buildBundle({...options,postAssertions:'SELECT 1/0;'}),true);
       assert.notEqual(failed.status,0);assert.match(failed.stderr,/division by zero/);
       assert.equal(sql("SELECT to_regnamespace('shopping_private') IS NULL"),'t');

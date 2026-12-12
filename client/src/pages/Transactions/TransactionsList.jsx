@@ -60,8 +60,11 @@ const CategoryBadge = ({ transaction }) => {
   );
 };
 
+import { IncomeReceiptAction } from '../../features/budget';
+
 const TransactionActions = ({ transaction, onRequestDelete, editReturnTo, mobile = false }) => (
   <div className={`transactions-actions${mobile ? ' transactions-actions--mobile' : ''}`}>
+    <IncomeReceiptAction transaction={transaction} />
     <Link
       to={`/edit-transaction/${transaction.id}${editReturnTo ? `?${new URLSearchParams({ returnTo: editReturnTo })}` : ''}`}
       className="transactions-action transactions-action--edit"

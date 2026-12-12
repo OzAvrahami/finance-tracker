@@ -97,7 +97,7 @@ before(async () => {
   for (let n = 0; n < 60; n++) {
     if (
       docker(
-        ["exec", container, "pg_isready", "-U", "postgres"],
+        ["exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
         undefined,
         true,
       ).status === 0

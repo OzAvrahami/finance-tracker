@@ -5,7 +5,7 @@ const legoRoutes = require('./routes/legoRoutes');
 const importRoutes = require('./routes/importRoutes');
 const categoryRoutes = require('./routes/categoriesRoutes');
 const loanRoutes = require('./routes/loanRoutes');
-const budgetRoutes = require('./routes/budgetRoutes');
+const budgetRoutes = require('./modules/budget').router;
 const shoppingRoutes = require('./routes/shoppingRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
@@ -139,7 +139,27 @@ app.use('/api/dashboard', dashboardRoutes);
 
 const PORT = process.env.PORT || 5050;
 if (require.main === module) {
-    app.listen(PORT, () => console.log(`Architecture is solid on port ${PORT}`));
+    const server = app.listen(PORT, () => console.log(`Architecture is solid on port ${PORT}`));
+    // Local rehearsal only. The application has no production activation switch for funded publication.
+    if (process.env.BUDGET_LOCAL_RECONCILIATION === '1' &&
+        process.env.NODE_ENV !== 'production' && ['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.SUPABASE_URL).hostname)) {
+      const {scan} = require('./modules/budget');
+      const db = require('./config/supabase');
+      let active = false;
+      const poll = async () => {
+        if (active) return;
+        active = true;
+        try {
+          const failed = await scan(db);
+          if (failed.length) console.error('Income reconciliation needs retry', failed);
+        } catch (error) { console.error('Income reconciliation scan unavailable', error.code || 'retry_required'); }
+        finally { active = false; }
+      };
+      const timer = setInterval(poll, 30000);
+      timer.unref();
+      server.once('close', () => clearInterval(timer));
+      void poll();
+    }
 }
 
 // 404 handler

@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The api module builds an axios instance and attaches a Supabase auth
@@ -11,7 +12,7 @@ const responseInterceptor = vi.fn();
 vi.mock('../config/supabase', () => ({
   supabase: {
     auth: {
-      getSession: () => Promise.resolve({ data: { session: null } }),
+      getSession: () => Promise.resolve({ data: { session: { user: { id: 'synthetic-owner' }, access_token: 'synthetic-token' } } }),
       signOut: () => Promise.resolve(),
     },
   },
@@ -22,6 +23,7 @@ vi.mock('axios', () => ({
     create: () => ({
       get: getMock,
       post: postMock,
+      request: ({ method, url, data }) => (method === 'patch' ? patchMock : postMock)(url, data),
       put: vi.fn(),
       patch: patchMock,
       delete: vi.fn(),
@@ -223,41 +225,46 @@ describe('getDashboardSummary', () => {
 
 describe('funded budget API boundary', () => {
   beforeEach(() => {
+    vi.stubGlobal('crypto', webcrypto);
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: (_name, fn) => Promise.resolve().then(fn) } });
+    localStorage.clear();
     getMock.mockClear();
     postMock.mockClear();
     patchMock.mockClear();
   });
 
   it('reads the canonical month without constructing a legacy query string', () => {
+    getFundedBudgetMonth('2026-08', { dashboard: true });
+    expect(getMock).toHaveBeenCalledWith('/budgets/funded', { params: { month: '2026-08', dashboard: '1' } });
     getFundedBudgetMonth('2026-08');
     expect(getMock).toHaveBeenCalledWith('/budgets/funded', { params: { month: '2026-08' } });
   });
 
-  it('uses bounded commands for funding, first allocation, adjustment, and removal', () => {
+  it('uses bounded commands for funding, first allocation, adjustment, and removal', async () => {
     const funding = { month: '2026-08', amount: '100.00', source_label: 'Confirmed', request_key: 'a' };
     const first = { month: '2026-08', category_id: 2, starting_amount: '0.00', request_key: 'b' };
     const adjustment = { target_amount: '50.00', request_key: 'c' };
     const removal = { request_key: 'd' };
-    addManualBudgetFunding(funding);
-    establishFundedBudget(first);
-    adjustFundedBudget(7, adjustment);
-    removeFundedBudget(7, removal);
+    await addManualBudgetFunding(funding);
+    await establishFundedBudget(first);
+    await adjustFundedBudget(7, adjustment);
+    await removeFundedBudget(7, removal);
     expect(postMock).toHaveBeenNthCalledWith(1, '/budgets/funded/funding', funding);
     expect(postMock).toHaveBeenNthCalledWith(2, '/budgets/funded/categories', first);
     expect(patchMock).toHaveBeenCalledWith('/budgets/funded/categories/7', adjustment);
     expect(postMock).toHaveBeenNthCalledWith(3, '/budgets/funded/categories/7/remove', removal);
   });
 
-  it('uses month-scoped preview/apply routes for reallocation and deficit resolution', () => {
+  it('uses month-scoped preview/apply routes for reallocation and deficit resolution', async () => {
     const move = {
       source_kind: 'category', source_category_id: 1,
       destination_kind: 'category', destination_category_id: 2, amount: '10.00',
     };
     const resolution = { legs: [{ source_kind: 'savings', amount: '5.00' }] };
-    getBudgetReallocationPreview('2026-09', move);
-    applyBudgetReallocation('2026-09', { ...move, request_key: 'move-key', preview_fingerprint: 'fingerprint' });
-    getDeficitResolutionPreview('2026-09', 2, resolution);
-    applyDeficitResolution('2026-09', 2, { ...resolution, request_key: 'resolve-key', preview_fingerprint: 'fingerprint' });
+    await getBudgetReallocationPreview('2026-09', move);
+    await applyBudgetReallocation('2026-09', { ...move, request_key: 'move-key', preview_fingerprint: 'fingerprint' });
+    await getDeficitResolutionPreview('2026-09', 2, resolution);
+    await applyDeficitResolution('2026-09', 2, { ...resolution, request_key: 'resolve-key', preview_fingerprint: 'fingerprint' });
     expect(postMock).toHaveBeenNthCalledWith(1, '/budgets/funded/months/2026-09/reallocations/preview', move);
     expect(postMock).toHaveBeenNthCalledWith(2, '/budgets/funded/months/2026-09/reallocations', {
       ...move, request_key: 'move-key', preview_fingerprint: 'fingerprint',

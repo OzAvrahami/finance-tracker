@@ -1,0 +1,102 @@
+.budget-empty-card .ui-empty-state {
+  min-height: 255px;
+}
+
+.budget-insights {
+  display: grid;
+  gap: 10px;
+}
+
+.budget-insights__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.budget-insight-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 9px;
+  color: var(--ft-text);
+  font-size: 13px;
+}
+
+.budget-insight-card {
+  background: var(--ft-glass) !important;
+  border-color: var(--ft-border) !important;
+}
+
+.budget-insight-card--negative {
+  background: var(--ft-negative-weak) !important;
+  border-color: var(--ft-negative-border) !important;
+}
+
+.budget-insight-card--negative h3 { color: var(--ft-negative); }
+.budget-insight-card--neutral h3 { color: var(--ft-text-muted); }
+
+.budget-insight-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget-insight-list li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 7px;
+  border-block-end: 1px solid var(--ft-border);
+  font-size: 12px;
+}
+
+.budget-insight-list li:last-child { border-block-end: 0; }
+.budget-insight-list__amount { flex: 0 0 auto; font-weight: 700; }
+.budget-insight-list__amount--negative { color: var(--ft-negative); }
+.budget-insight-list__amount--positive { color: var(--ft-positive); }
+.budget-insight-card__empty { margin: 0; color: var(--ft-text-faint); font-size: 12px; }
+
+.budget-copy-dialog__source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+  padding: 11px 12px;
+  background: var(--ft-glass-hover);
+  border: 1px solid var(--ft-border);
+  border-radius: var(--ft-radius-control);
+  color: var(--ft-text-muted);
+  font-size: 12px;
+}
+
+.budget-copy-dialog__source strong {
+  color: var(--ft-text);
+  font-weight: 700;
+}
+
+.budget-copy-dialog__note {
+  margin: 12px 0 0;
+  color: var(--ft-text-faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.budget-refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.budget-refresh-error button {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+}

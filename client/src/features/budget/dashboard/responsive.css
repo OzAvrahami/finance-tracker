@@ -1,0 +1,256 @@
+@media (max-width: 1080px) {
+  .budget-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .budget-summary-secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .budget-table th,
+  .budget-table td {
+    padding-inline: 12px;
+  }
+
+}
+
+@media (max-width: 760px) {
+  .budget-page {
+    gap: 12px;
+    padding-block-end: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .budget-overview,
+  .budget-toolbar-card {
+    padding: 14px !important;
+  }
+
+  .budget-toolbar__spacer {
+    display: none;
+  }
+
+  .budget-month-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .budget-month-control__picker {
+    flex: 1;
+  }
+
+  .budget-toolbar__action {
+    flex: 1 1 calc(50% - 5px);
+    min-height: 44px !important;
+  }
+
+  .budget-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .budget-summary-secondary {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+
+  .budget-unbudgeted-panel__heading {
+    flex-direction: column;
+  }
+
+  .budget-unbudgeted-panel__total {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    text-align: start;
+  }
+
+  .budget-summary-metric {
+    min-height: 112px;
+    padding: 12px;
+  }
+
+  .budget-summary-metric__value {
+    margin-block: 4px 2px;
+    font-size: 21px;
+  }
+
+  .budget-summary-metric__note {
+    white-space: normal;
+  }
+
+  .budget-add-panel {
+    padding: 14px !important;
+  }
+
+  .budget-add-panel__form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .budget-add-panel__actions > button {
+    min-height: 44px !important;
+    flex: 1;
+  }
+
+  .budget-list-heading {
+    padding: 13px 14px 10px;
+  }
+
+  .budget-table-wrap {
+    display: none;
+  }
+
+  .budget-mobile-list {
+    display: grid;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .budget-mobile-card {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    padding: 14px;
+    background: var(--ft-glass);
+    border: 1px solid var(--ft-border);
+    border-radius: var(--ft-radius-lg);
+  }
+
+  .budget-mobile-card__header {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .budget-mobile-card__header .budget-category {
+    flex: 1;
+  }
+
+  .budget-mobile-card .budget-row-actions .ui-icon-btn,
+  .budget-mobile-card .budget-inline-editor__actions .ui-icon-btn {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  .budget-mobile-card__amounts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+  }
+
+  .budget-mobile-card__amounts > div {
+    min-width: 0;
+    padding: 9px;
+    background: var(--ft-glass);
+    border-radius: var(--ft-radius-control);
+  }
+
+  .budget-mobile-card__amounts dt {
+    color: var(--ft-text-faint);
+    font-size: 10px;
+  }
+
+  .budget-mobile-card__amounts dd {
+    margin: 4px 0 0;
+  }
+
+  .budget-mobile-card__amounts .budget-remaining__label {
+    display: none;
+  }
+
+  .budget-mobile-card__footer {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-block-start: 2px;
+  }
+
+  .budget-mobile-card__footer .budget-row-actions {
+    flex: 0 0 auto;
+  }
+
+  .budget-mobile-card .budget-composition {
+    padding: 13px;
+  }
+
+  .budget-mobile-card .budget-composition__equation {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-inline-editor {
+    align-items: stretch;
+  }
+
+  .budget-inline-editor__field {
+    width: auto;
+    flex: 1;
+  }
+
+  .budget-inline-editor__context {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-inline-editor__scope {
+    flex-direction: column;
+  }
+
+  .budget-inline-editor__field .ui-field-control {
+    min-height: 44px;
+  }
+
+  .budget-insights__grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 390px) {
+  .budget-toolbar__action {
+    flex-basis: 100%;
+  }
+
+  .budget-mobile-card__header {
+    align-items: flex-start;
+  }
+
+  .budget-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-category__name {
+    max-width: none;
+  }
+
+  .budget-mobile-card__amounts {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-mobile-card__footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .budget-mobile-card__footer .budget-row-actions {
+    justify-content: flex-start;
+  }
+
+  .budget-composition__heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .budget-composition__final {
+    text-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-table__row {
+    transition: none;
+  }
+}

@@ -3,7 +3,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const budgetService = require('../services/budgetService');
+const budgetService = {
+  addManualFunding: require('../modules/budget/funding/commands').addManualFunding,
+  establishBudget: require('../modules/budget/categories/commands').establishBudget,
+  removeBudget: require('../modules/budget/categories/commands').removeBudget,
+  initializeRecurringBudgets: require('../modules/budget/planning/commands').initializeRecurringBudgets,
+  setMonthOverride: require('../modules/budget/planning/commands').setMonthOverride,
+  removeMonthOverride: require('../modules/budget/planning/commands').removeMonthOverride,
+  applyCarryover: require('../modules/budget/close/commands').applyCarryover,
+  getBudgetReallocationPreview: require('../modules/budget/allocation/commands').getBudgetReallocationPreview,
+  applyDeficitResolution: require('../modules/budget/allocation/commands').applyDeficitResolution,
+  toCompatibilityRows: require('../modules/budget/reporting/legacyRows').toCompatibilityRows,
+};
 
 const migration = fs.readFileSync(
   path.join(__dirname, '..', 'migrations', '017_funded_budget_foundation.sql'),
@@ -286,47 +297,48 @@ test('budget service maps commands to one database RPC each', async () => {
   const supabase = {
     rpc: async (name, params) => {
       calls.push({ name, params });
+      if (name==='budget_reallocation_facts') return {data:{categories:[],current:'2026-08',previous:'2026-07',closed:false,unallocated:'0.00'}};
       return { data: { ok: true }, error: null };
     },
   };
   await budgetService.addManualFunding(supabase, {
-    month: '2026-08', amount: '10.00', sourceLabel: 'Confirmed cash', requestKey: 'key-a',
+    month: '2026-08', amount: '10.00', sourceLabel: 'Confirmed cash', requestKey: '76e90345-841b-50d0-8f86-4643278e5c46',
   });
   await budgetService.establishBudget(supabase, {
-    month: '2026-08', categoryId: 1, startingAmount: '0.00', requestKey: 'key-b',
+    month: '2026-08', categoryId: 1, startingAmount: '0.00', requestKey: 'caba4f67-c7c7-506e-bd00-19377d60678c',
   });
-  await budgetService.removeBudget(supabase, { budgetId: 5, requestKey: 'key-c' });
-  await budgetService.initializeRecurringBudgets(supabase, { month: '2026-08', requestKey: 'key-d' });
+  await budgetService.removeBudget(supabase, { budgetId: 5, requestKey: '633e0fa7-eede-5e2c-8d0e-6a1e3d0dd68b' });
+  await budgetService.initializeRecurringBudgets(supabase, { month: '2026-08', requestKey: '10aef0c6-3ec8-5b8a-b053-4aea84d873b9' });
   await budgetService.applyCarryover(supabase, {
-    destinationMonth: '2026-08', previewFingerprint: 'abc', requestKey: 'key-e',
+    destinationMonth: '2026-08', previewFingerprint: 'abc', requestKey: '22ecaca3-875d-5321-9eaa-7ed84b718061',
   });
   await budgetService.setMonthOverride(supabase, {
-    month: '2026-09', categoryId: 1, amount: '12.34', requestKey: 'key-f',
+    month: '2026-09', categoryId: 1, amount: '12.34', requestKey: 'a4dfee77-ad53-593e-b74f-225e4bec9a82',
   });
   await budgetService.removeMonthOverride(supabase, {
-    month: '2026-09', categoryId: 1, requestKey: 'key-g',
+    month: '2026-09', categoryId: 1, requestKey: 'd37e2075-c561-528c-9298-d97f61013d79',
   });
-  await budgetService.getBudgetReallocationPreview(supabase, {
+  const reallocationPreview=await budgetService.getBudgetReallocationPreview(supabase, {
     month: '2026-09', sourceKind: 'category', sourceCategoryId: 1,
     destinationKind: 'unallocated', destinationCategoryId: null, amount: '1.00',
   });
   await budgetService.applyDeficitResolution(supabase, {
     month: '2026-09', categoryId: 2,
-    legs: [{ source_kind: 'unallocated', amount: '1.00' }], requestKey: 'key-h',
+    legs: [{ source_kind: 'unallocated', amount: '1.00' }], requestKey: '23e580ca-ee00-58c7-b916-7cef58460ce3',
     previewFingerprint: 'fingerprint',
   });
   assert.deepEqual(calls.map(({ name }) => name), [
     'add_manual_budget_funding', 'establish_funded_budget', 'remove_funded_budget',
     'initialize_budget_recurring_defaults', 'apply_budget_carryover',
     'set_budget_month_override', 'remove_budget_month_override',
-    'get_budget_reallocation_preview', 'apply_budget_deficit_resolution',
+    'budget_reallocation_facts', 'apply_budget_deficit_resolution',
   ]);
   assert.equal(calls[0].params.p_source_label, 'Confirmed cash');
   assert.equal(calls[1].params.p_starting_amount, '0.00');
-  assert.equal(calls[3].params.p_request_key, 'key-d');
+  assert.equal(calls[3].params.p_request_key, '10aef0c6-3ec8-5b8a-b053-4aea84d873b9');
   assert.equal(calls[4].params.p_preview_fingerprint, 'abc');
   assert.equal(calls[5].params.p_amount, '12.34');
-  assert.equal(calls[7].params.p_amount, '1.00');
+  assert.equal(reallocationPreview.requested_amount, '1.00');
   assert.equal(calls[8].params.p_legs[0].amount, '1.00');
 });
 
@@ -342,4 +354,23 @@ test('compatibility amount is final funded and inactive/no-budget categories are
   assert.equal(rows.length, 1);
   assert.equal(rows[0].amount, '15.00');
   assert.equal(rows[0].starting_amount, '10.00');
+});
+
+test('identical category commands recover a concurrent commit during preparation', async () => {
+  const { commandClient } = require('../modules/budget/commands/registry');
+  const key = '941c1577-f620-4d12-bef3-57008954bb24';
+  const context = { p_actor: 'verified-actor', p_scope: 'verified-scope', p_key: key, p_hash: 'a'.repeat(64) };
+  for (const digest of [context.p_hash, 'b'.repeat(64)]) {
+    let reads = 0;
+    const db = { async rpc(name, args) {
+      if (name === 'budget_category_command_facts') return { data: { budget_id: '12', lifecycle: 'inactive', unallocated: '1.00' } };
+      assert.equal(name, 'owned_budget_receipt');
+      assert.deepEqual(args, { p_actor: context.p_actor, p_scope: context.p_scope, p_key: key });
+      return { data: ++reads === 1 ? { state: 'registered' } : { state: 'committed', digest, result: { saved: true } } };
+    } };
+    const submission = commandClient(db, context).rpc('remove_funded_budget', { p_request_key: key, p_budget_id: 12 });
+    if (digest === context.p_hash) assert.deepEqual(await submission, { data: { saved: true } });
+    else await assert.rejects(submission, { code: '55000' });
+    assert.equal(reads, 2);
+  }
 });

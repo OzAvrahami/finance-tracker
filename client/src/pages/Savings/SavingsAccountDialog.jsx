@@ -35,7 +35,7 @@ const SavingsAccountDialog = ({ open, account, onClose, onSave, returnFocusRef }
     const fingerprint = JSON.stringify(payload);
     if (receipt.current?.fingerprint !== fingerprint) receipt.current = { fingerprint, key: crypto.randomUUID() };
     setPending(true); setError('');
-    try { await onSave({ ...payload, request_key: receipt.current.key }); }
+    try { await onSave({ ...payload, ...(/[1-9]/.test(payload.legacy_overlap_amount || '') ? { registration_nonce: receipt.current.key } : { request_key: receipt.current.key }) }); }
     catch (failure) { setError(failure.response?.data?.error || 'השמירה נכשלה. הפרטים נשמרו; ניתן לנסות שוב.'); }
     finally { setPending(false); }
   };
