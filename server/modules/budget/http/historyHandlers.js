@@ -1,5 +1,6 @@
 'use strict';
 
+const { issue } = require('../activation/executionAuthority');
 const { sendBudgetError } = require('./validation');
 const { review: historicalIncomeReview } = require('../history/incomeCorrection');
 const { rehearsalEnabled: incomeProcessingRehearsalEnabled } = require('../shared/localFundingEnvironment');
@@ -16,7 +17,7 @@ const historicalIncomePreview = async (req,res) => {
   try {
     const {db,p_actor,p_scope}=req.budgetAccess;
     const {view}=await historicalIncomeReview(db,{p_actor,p_scope},req.body.source_month,req.body,
-      incomeProcessingRehearsalEnabled(req.app));
+      incomeProcessingRehearsalEnabled(req.app) || !!await issue(req.budgetAccess.db,req.budgetAccess,req.body.source_month,'historicalIncome'));
     res.set('Cache-Control','private, no-store');
     return res.json(view);
   } catch(error) {return historicalError(res,'historicalIncomePreview',error);}
@@ -36,7 +37,7 @@ const savingsAttributionPreview = async (req,res) => {
   try {
     const {db,p_actor,p_scope}=req.budgetAccess;
     const {view}=await savingsAttributionReview(db,{p_actor,p_scope},req.body,
-      incomeProcessingRehearsalEnabled(req.app));
+      incomeProcessingRehearsalEnabled(req.app) || !!await issue(req.budgetAccess.db,req.budgetAccess,req.body.month,'attribution'));
     return res.set('Cache-Control','private, no-store').json(view);
   } catch(error) {return historicalError(res,'savingsAttributionPreview',error);}
 };
@@ -55,7 +56,7 @@ const historicalReview = async (req,res) => {
   try {
     const access=req.budgetAccess;
     const {view}=await historicalCloseReview(access.db,access,req.query.month,
-      incomeProcessingRehearsalEnabled(req.app));
+      incomeProcessingRehearsalEnabled(req.app) || !!await issue(req.budgetAccess.db,req.budgetAccess,req.query.month,'reclose'));
     res.set('Cache-Control','private, no-store');
     return res.json(view);
   } catch(error) {return historicalError(res,'historicalReview',error);}

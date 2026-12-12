@@ -3,6 +3,7 @@
 const { getCarryoverPreview: budgetGetCarryoverPreview, applyCarryover: budgetApplyCarryover, reverseCarryover: budgetReverseCarryover, getMonthDispositionPreview: budgetGetMonthDispositionPreview, applyMonthDisposition: budgetApplyMonthDisposition, reverseMonthDisposition: budgetReverseMonthDisposition } = require('../close/commands');
 const supabase = require('../../../config/supabase');
 const { sendBudgetError, CARRYOVER_FINGERPRINT_PATTERN } = require('./validation');
+const { issue } = require('../activation/executionAuthority');
 const { rehearsalEnabled: incomeProcessingRehearsalEnabled } = require('../shared/localFundingEnvironment');
 const { blocker, summary } = require('../close/review');
 
@@ -62,7 +63,8 @@ const getMonthDispositionPreview = async (req, res) => {
     const access = req.budgetAccess;
     const preview = await budgetGetMonthDispositionPreview(access?.db ?? supabase, month, access && {p_actor:access.p_actor,p_scope:access.p_scope});
     res.set?.('Cache-Control','private, no-store');
-    if (preview.final_income?.mode==='forecast' && !incomeProcessingRehearsalEnabled(req.app) && preview.close_lifecycle==='open') {
+    if (preview.final_income?.mode==='forecast' && !incomeProcessingRehearsalEnabled(req.app) && preview.close_lifecycle==='open' &&
+        !(access && await issue(access.db, access, month, 'close'))) {
 
       if (!preview.blockers.some(b=>b.code==='ACTIVATION_REQUIRED')) preview.blockers.push(blocker('ACTIVATION_REQUIRED'));
       preview.blocker_summary=summary(preview.blockers);

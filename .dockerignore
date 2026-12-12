@@ -61,6 +61,9 @@ shared/*
 !server/modules/budget/
 server/modules/budget/*
 !server/modules/budget/index.js
+!server/modules/budget/activation/
+server/modules/budget/activation/*
+!server/modules/budget/activation/*.js
 !server/modules/budget/allocation/
 server/modules/budget/allocation/*
 !server/modules/budget/allocation/*.js

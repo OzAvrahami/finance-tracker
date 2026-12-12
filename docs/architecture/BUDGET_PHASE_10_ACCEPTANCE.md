@@ -2,6 +2,31 @@
 
 Numbering follows the original issue checkboxes. Links identify the owner and the verifying test. Observations apply to the disposable environment. Final Issue acceptance remains with the owner. The owner accepted the AC28 handoff for local review. The [final regression and release-readiness register](BUDGET_PHASE_10_VERIFICATION.md#final-owner-review-regression) records the whole-group reruns, independent 066/077 ordering evidence, disposable widget permissions and Windows diagnostics. The [owner recovery record](BUDGET_PHASE_10_VERIFICATION.md#owner-recovery-and-release-readiness) records the unsuccessful authorized restart. The subsequent [infrastructure recovery](BUDGET_OWNER_RECOVERY_2026_12_09.md) records restoration of the four original databases. The [structural verification register](BUDGET_STRUCTURAL_VERIFICATION.md) records the latest application and regression status.
 
+## Issue #110 production activation follow-up · 12 December 2026
+
+Baseline `91c05b7217c8f4ec3e99753c782ae2e4e56f229e`. [Server contract and recovery](../../server/modules/budget/README.md#production-activation). Candidate v4.1.0 is prepared as a Minor follow-up to deployed v4.0.0. The owner accepted earlier isolated evidence for delivery preparation. Production activation and final owner acceptance remain pending.
+
+Read-only provider checks confirmed that the current Git-backed Railway container supplies real deployment, environment, branch and commit metadata. The existing server client resolved the active owner, permanent scope and jobs. The production catalog grants the service role execution on the 20 inspected Budget functions and denies direct execution to anon and authenticated. The deployed application does not contain this follow-up. No production monetary command was tested. Both automatic deployment holds were present.
+
+The delivery review found disposable-only guards in three protected paths. Each now uses a distinct optional month grant for its registered command. Normal forecast activation grants none of these. Revalidate the new deployment identity and owner scope before enabling. Keep publication off until worker readiness and the pending population have been reviewed.
+
+| Original criteria | Incremental evidence | Status |
+|---|---|---|
+| 1–6 | Existing history, eligibility and source logic retained. Configuration, precision and forecast HTTP regressions | Local pass |
+| 7–8 | Registered approval, unchanged partial receipt counted once, stale generation and forged evidence rejected, committed result recovered | Production-mode local pass |
+| 9–16 | Independent processes, competing claims, expiry, disabled worker with pending input, reconciliation without publication, corrected receipt held for review, reversal, lost acknowledgement and restart. Related-month atomicity covered by existing disposable move tests | Local pass |
+| 17–24 | 150 allocated against 100 supported produced 50 outstanding and zero spendable. Existing settlement, advance, manual funding, carryover and Savings tests retained | Local pass |
+| 25–29 | Final close blocked until reconciled. Closed changes left untouched. Separate month and reason checked for legacy replacement. Production-mode local tests exercised separately granted historical income correction, re-close after full reversal and AC28 balanced attribution | Production-mode local pass |
+| 30–34 | Effective blockers, pending work and supported versus posted funding in existing RTL screens. Dashboard, forecast, receipts, historical funding and attribution browser tests | Local pass, owner review pending |
+| 35–42 | JavaScript policy and orchestration reuse existing persistence through 077. No SQL changes. Architecture, image and compatibility tests passed | Local pass |
+| 43 | Follow-up tracked on #110. Broader #99 remains open and unchanged | Pending owner acceptance |
+
+[Policy tests](../../server/test/budgetProductionActivation.test.js) and [isolated production-mode test](../../server/test/budgetProductionActivation.local.test.js) passed 7/7. The latter uses synthetic Railway metadata, authenticated HTTP and a loopback-only transport to disposable Auth, PostgREST and PostgreSQL. No rehearsal grant. Real Railway metadata and project identity must be checked before deployment and activation.
+
+Canonical backend 789/789 including the three policy tests. Frontend 876/876. Production build passed with the large-chunk warning. Disposable financial groups 36/36, browser 5/5, Linux image 1/1, targeted ingestion and loan contracts 48/48 (backend subset), isolated Bank Data Sync workflow and receipt tests 17/17. Suites overlap. After extending the protected grants, the historical move, re-close and AC28 group passed 9/9 again. The production-mode transfer fixture also verified that an injected receipt failure rolled back funding and approval, the original request recovered exactly once, both incoming transfer types were preserved and later independent contributions settled the obligation before increasing spendable funding.
+
+Original runs retained separately in the local verification cache. A close fixture outside the permitted period was moved to the prior month. The correction fixture now requires renewed source evidence before counting a changed receipt. Missing Supabase settings in standalone frontend and contract runs were supplied with loopback-only placeholders. No production credentials or records used.
+
 ## Local functional owner acceptance and candidate selection
 
 On 10 December 2026 the owner approved the local functional review of the coordinated Budget implementation. Architectural acceptance had already been recorded. This is an overall owner decision. The individual criteria below retain their recorded evidence and test status. Production acceptance and final delivery remain pending.

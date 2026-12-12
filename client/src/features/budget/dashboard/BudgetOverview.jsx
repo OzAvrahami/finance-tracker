@@ -89,7 +89,8 @@ function BudgetOverview({data,commandUncertain,onReview,onRefresh,onRelease,onRe
         <h3>הרכב הרישומים החתומים</h3><dl className="budget-owner-facts">{Object.entries(f.sources).map(([k,v])=><Metric key={k} name={fundingLabels[k]} value={v} signed/>)}</dl>
         {data.advances.map(a=><p key={a.entry}>מקדמה #{a.entry} · קיזוז מרכיב ההכנסה <Amount value={a.amount}/> · מכוסה <Amount value={a.covered}/> · ללא תמיכה <Amount value={a.unsupported}/></p>)}
       </details>
-      {!data.can_publish && <p className="budget-dashboard-note">פרסום מימון לפי התחזית זמין בסביבת אימות בלבד.</p>}
+      {data.approved && data.reconciliation_enabled===false && <p role="status">התאמת המימון אינה פעילה. יש לבדוק שינויים ממתינים לפני הסתמכות על היתרה.</p>}
+      {!data.can_publish && <p className="budget-dashboard-note">פרסום מימון לפי התחזית אינו פעיל. ניתן להגדיר הכנסות ולשמור טיוטה בחודש פתוח.</p>}
     </GlassCard>
   </div>;
 }

@@ -3,4 +3,5 @@
 const router = require('./http/router');
 const { scan } = require('./income/worker');
 
-module.exports = { router, scan };
+const { startWorker } = require('./income/workerRuntime');
+module.exports = { router, scan, startWorker };

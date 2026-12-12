@@ -19,4 +19,11 @@ async function approvalEvidence(db,principal,state) {
   return {...s,projection,token:fingerprint([s.token,state.view.fingerprint,projection])};
 }
 
-module.exports = { approvalEvidence };
+// The preview token is a stale-state check. The server always rebuilds the proof.
+function publicationToken(principal, state, income, preview, input) {
+  return fingerprint(['approve_budget_forecast',principal.p_actor,principal.p_scope,
+    state.view.month,state.view.revision,state.view.fingerprint,income.work.generation,
+    income.token,preview.replacement ?? null,input.independent_reviewed === true,preview.effect]);
+}
+
+module.exports = { approvalEvidence, publicationToken };

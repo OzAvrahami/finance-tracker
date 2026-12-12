@@ -2,22 +2,24 @@
 
 const { rpc, review } = require('./review');
 const { requireLocalFundingEnvironment: incomeProcessingRequireLocalFundingEnvironment } = require('../shared/localFundingEnvironment');
-const { approvalEvidence: processingApprovalEvidence } = require('../income/approvalEvidence');
+const { requireGrant } = require('../activation/executionAuthority');
+const { approvalEvidence: processingApprovalEvidence, publicationToken } = require('../income/approvalEvidence');
 const { impact, verifyReceiptReview } = require('./impact');
 const { invalid } = require('./calculation');
 
-// A trusted future reconciliation service must bind its attestation to the complete reviewed receipt set.
-// The application supplies no activation capability in Phase 5. The disposable integration test injects synthetic evidence.
-async function prepareApproval(db,identity,params,receiptBoundary) {
+async function prepareApproval(db,identity,params,receiptBoundary,grant) {
   const principal={p_actor:identity.p_actor,p_scope:identity.p_scope};
   const existing=await rpc(db,'owned_budget_receipt',{...principal,p_key:identity.p_key});
   if (existing.state==='committed' && existing.digest===identity.p_hash) return {cached:existing.result};
-  if (receiptBoundary) incomeProcessingRequireLocalFundingEnvironment(db);
+  if (grant) {
+    requireGrant(grant, db, identity, params.p_month, params.input.legacy_replacement != null ? 'replace' : 'publish');
+    receiptBoundary = processingApprovalEvidence;
+  } else if (receiptBoundary) incomeProcessingRequireLocalFundingEnvironment(db);
   const state=await review(db,principal,params.p_month);
 
   const dynamic = receiptBoundary===processingApprovalEvidence ? await receiptBoundary(db,principal,state) : null;
   const preview=impact(state,params.input,dynamic?.projection.component_target);
-  if (dynamic && (params.input.receipt_fingerprint!==dynamic.token || dynamic.projection.needs_review.length ||
+  if (dynamic && (params.input.receipt_fingerprint!==(grant ? publicationToken(principal,state,dynamic,preview,params.input) : dynamic.token) || dynamic.projection.needs_review.length ||
       dynamic.work.related_closed_months.length || dynamic.work.pending_peers.length)) invalid('נדרשת סקירת תקבולים עדכנית לפני אישור התחזית.',409);
   if (params.input.confirmed!==true || preview.blockers.length) invalid(preview.blockers[0] || 'נדרש אישור מפורש.',409);
   if (!receiptBoundary || (preview.replacement && !dynamic)) invalid(preview.activation_message,409);
