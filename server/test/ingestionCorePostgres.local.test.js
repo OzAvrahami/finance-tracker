@@ -160,6 +160,31 @@ test('existing Bulk contract posts 8/10 and 50 mixed-source items with actionabl
   const replay=await batch(fifty);assert.equal(replay.already_exists,50,await bulkDiagnostic(replay,50,'already_exists'));assert.equal(count(db),58);
 });
 
+test('bank installment evidence protects pending and approved charges without reopening their decisions', async () => {
+  const db = createCase(), bank = { payment_source_id: 14 };
+  const part = item('bank-part', { ...bank, description: 'Furniture Store', amount: 34, installment_number: 1, installment_count: 2 });
+  const held = await ingest(db, part);
+  assert.equal(held.reason_code, 'installment_series_required');
+  const whole = item('bank-whole', { ...bank, description: 'Furniture-STORE', amount: 68 });
+  const overlap = await ingest(db, whole);
+  assert.equal(overlap.reason_code, 'installment_series_review');
+  const approved = await core.command(dbClient(db), 'resolve', randomUUID(), review(db, held.observation_id), true);
+  assert.equal(approved.outcome, 'created');
+  const previous = () => scalar(db, `SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM transaction_source_observations o
+    WHERE id IN (${held.observation_id},${overlap.observation_id});`);
+  const snapshot = previous();
+  assert.equal((await ingest(db, whole)).observation_id, overlap.observation_id);
+  assert.equal((await ingest(db, part)).transaction_id, approved.transaction_id);
+  assert.equal((await ingest(db, { ...whole, external_id: 'another-whole' })).reason_code, 'installment_series_review');
+  const fee = item('independent', { ...bank, amount: 68, description: 'Bank fee' });
+  const created = await ingest(db, fee);
+  assert.equal(created.outcome, 'created', created.reason_code);
+  assert.equal((await ingest(db, fee)).transaction_id, created.transaction_id);
+  assert.equal((await ingest(db, { ...fee, amount: 69 })).outcome, 'conflict');
+  assert.equal(previous(), snapshot);
+  assert.equal(count(db), 2);
+});
+
 test('imported installments remain reviewable individual charges; no future siblings and whole-purchase overlap stays held', async () => {
   const db=createCase(), r=await ingest(db,item('series-1',{installment_number:1,installment_count:3}));
   assert.equal(r.reason_code,'installment_series_required');assert.equal(count(db),0);

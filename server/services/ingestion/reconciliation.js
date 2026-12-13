@@ -1,7 +1,7 @@
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
-const { instantMicros, storedMinor } = require('./normalization');
-const { sameId } = require('./policy');
+const { instantMicros, storedMinor, normalizeMerchant } = require('./normalization');
+const { sameId, merchantKey } = require('./policy');
 const near = (a, b) => a != null && b != null && Math.abs(Date.parse(a) - Date.parse(b)) <= 86400000;
 const protectedDomain = t => Boolean(t.loan_id || t.parent_transaction_id || Number(t.installment_count) > 1
   || t.installment_number != null || t.installments_info != null || /[1-9]/.test(String(t.global_discount || '0'))
@@ -33,6 +33,51 @@ function conflictingOriginalEvidence(o, t) {
     if (row.exchange_rate != null && !sameDecimal(row.exchange_rate, t.exchange_rate)) return true;
   }
   return false;
+}
+
+// The unbounded installments index contains only account and request keys.
+// For external bank movements use the dated cash and observation evidence instead.
+function bankSeriesOverlap(facts, draft, cash) {
+  const { n, payment, source } = draft;
+  const amount = BigInt(n.amount_minor);
+  if (n.input.movement_type !== 'expense' || amount <= 0n) return false;
+  const loan = t => t?.loan_id != null || t?.links?.includes('loan');
+  // The fallback for a missing description is not merchant evidence.
+  const sameMerchant = (name, key) => draft.row?.description && name && (
+    name === n.merchant || (draft.merchant_key != null
+      && (key === draft.merchant_key || merchantKey(source, payment, name) === draft.merchant_key))
+  );
+  const relatedCash = t => typeof t.description === 'string' && t.description.length > 0
+    && [...t.description].length <= 512 && sameMerchant(normalizeMerchant(t.description));
+  const overlaps = (part, count) => {
+    if (part == null || part <= 0n) return false;
+    if (amount === part) return true;
+    if (!(count > 1)) return false;
+    // Match the manual purchase split, including the final residual charge.
+    const size = BigInt(count);
+    const regular = (amount + size / 2n) / size;
+    return part === regular || part === amount - regular * (size - 1n);
+  };
+  return facts.transactions.some(t => sameId(t.payment_source_id, payment)
+    && t.movement_type === 'expense' && near(t.transaction_date, n.date)
+    && !loan(t) && t.installment_count > 1
+    && overlaps(storedMinor(t.total_amount), t.installment_count) && relatedCash(t))
+    || facts.observations.some(o => {
+      if (!sameId(o.payment_source_id, payment) || o.movement_type !== 'expense'
+        || !near(o.source_transaction_date, n.date) || o.amount_minor == null) return false;
+      const linked = cash.get(String(o.transaction_id));
+      const count = o.accepted_payload?._creation?.installment_count ?? linked?.installment_count;
+      const legacy = o.source_metadata?.channel === 'general_v1_installment';
+      if (loan(linked) || (!(count > 1) && !legacy)) return false;
+      const part = BigInt(o.amount_minor);
+      if (part <= 0n) return false;
+      if (draft.reference_verified && o.reference_verified && n.input.provider_reference != null
+        && isDeepStrictEqual(o.provider_reference, n.input.provider_reference)) return true;
+      if (!sameMerchant(o.normalized_merchant, o.merchant_key)) return false;
+      // Historical general receipts can identify an installment without its count.
+      // Keep a possible larger whole under review without inventing a split.
+      return count > 1 ? overlaps(part, count) : amount >= part;
+    });
 }
 
 function match(facts, draft) {
@@ -95,11 +140,14 @@ function match(facts, draft) {
   // A signed owner refund is explicitly one new credit, not an installment.
   // Unrelated purchase schedules on its card must not block this operation.
   const manualRefund = source.source_kind === 'manual' && draft.row?.bank_movement === 'refund' && BigInt(n.amount_minor) < 0n;
-  // A classified bank income with no matching cash is independent of purchase installments on its account.
-  const standaloneBankIncome = source.instance_key === 'unified:v1' && p.movement_type === 'income'
-    && draft.row?.external_id != null && draft.row.installment_number == null && draft.row.installment_count == null
-    && ids.length === 0 && facts.payments.some(account => sameId(account.id, payment) && account.method === 'bank_account');
-  if ((!manualRefund && !standaloneBankIncome && facts.installments.some(i => sameId(i.payment_source_id, payment) && (i.idempotency_key == null || i.idempotency_key !== p.idempotency_key)))
+  const standaloneBank = source.instance_key === 'unified:v1' && p.source_metadata?.channel === 'external_v1'
+    && draft.row?.installment_number == null && draft.row?.installment_count == null
+    && facts.payments.some(account => sameId(account.id, payment) && account.method === 'bank_account');
+  const seriesReview = standaloneBank
+    ? !sentinel && bankSeriesOverlap(facts, draft, cash)
+    : !manualRefund && facts.installments.some(i => sameId(i.payment_source_id, payment)
+      && (i.idempotency_key == null || i.idempotency_key !== p.idempotency_key));
+  if (seriesReview
     || (source.source_kind === 'manual' && Number(draft.row?.installment_count) > 1
       && facts.transactions.some(t => sameId(t.payment_source_id, payment) && near(t.transaction_date, n.date)))) hold ||= 'installment_series_review';
   if (observations.some(o => o.transaction_id == null && !sameId(o.source_id, source.id) && sameId(o.payment_source_id, payment)

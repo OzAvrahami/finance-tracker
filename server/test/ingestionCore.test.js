@@ -110,12 +110,138 @@ test('standalone bank income still checks existing cash and unposted observation
   assert.equal(core.decideIngestion(f, income).reason, 'pending_observation_review');
 });
 
-test('bank income exception preserves installment, source and identity checks', () => {
+test('external bank movements do not inherit unrelated installment history', () => {
+  const f = facts();
+  f.payments.push({ id: '73', method: 'bank_account', is_active: true, name: 'Secondary' });
+  f.installments.push({ payment_source_id: '73', idempotency_key: null });
+  f.transactions.push({ id: '901', payment_source_id: '73', movement_type: 'expense', currency: 'ILS',
+    transaction_date: '2026-10-08', total_amount: '150.00', installment_count: 10, installment_number: 2, loan_id: 1 });
+  for (const [description, type] of [['Cheque', 'expense'], ['Returned cheque fee', 'expense'],
+    ['Returned debit fee', 'expense'], ['Direct debit', 'expense'], ['Cheque credit', 'refund'], ['Salary', 'income']]) {
+    const result = core.decideIngestion(f, scope({ description, type, payment_source_id: 73, external_id: description }));
+    assert.equal(result.outcome, 'created', description + ': ' + result.reason);
+    assert.equal(result.posting.category_id, undefined);
+    assert.equal(result.posting.total_amount, type === 'refund' ? '-557.55' : '557.55');
+  }
+  const decide = extra => core.decideIngestion(f, scope({ description: 'Debit', payment_source_id: 73, ...extra }));
+  assert.equal(decide({ external_id: undefined }).outcome, 'created');
+  assert.equal(decide({ payment_source_id: undefined, payment_source_name: 'Secondary' }).outcome, 'created');
+  assert.equal(decide({ payment_source_id: 14 }).outcome, 'created');
+  assert.equal(decide({ payment_source_id: 999 }).reason, 'payment_source_not_found');
+  assert.throws(() => decide({ category_id: 999 }), { reason: 'invalid_category' });
+  f.historical_reserved = true;
+  assert.equal(decide({}).reason, 'historical_identity_reserved');
+  assert.equal(decide({ external_id: undefined }).reason, 'historical_identity_reserved');
+  f.historical_reserved = false;
+  f.installments.push({ payment_source_id: '6', idempotency_key: null });
+  assert.equal(decide({ payment_source_id: 6 }).reason, 'installment_series_review');
+});
+
+test('bank series arithmetic alone cannot connect a fee to furniture installments', () => {
+  const f = facts();
+  const part = { id: '81', payment_source_id: '14', movement_type: 'expense', currency: 'ILS',
+    description: 'Furniture Store', external_id: 'purchase-part', transaction_date: '2026-11-08',
+    total_amount: '34.00', installment_number: 1, installment_count: 2 };
+  f.transactions.push(part);
+  f.installments.push({ payment_source_id: '14', idempotency_key: part.external_id });
+  const decide = description => core.decideIngestion(f, scope({ payment_source_id: 14, amount: 68,
+    description, external_id: 'independent' }));
+  const fee = decide('Bank fee');
+  assert.deepEqual(fee.candidate_ids, []);
+  assert.equal(fee.outcome, 'created', fee.reason);
+  assert.equal(decide('Other shop').reason, 'no_candidate');
+  assert.equal(decide('FURNITURE-store').reason, 'installment_series_review');
+  const keyless = scope({ payment_source_id: 14, amount: 68, description: 'Furniture Store', external_id: undefined });
+  assert.equal(core.decideIngestion(f, keyless).reason, 'installment_series_review');
+  assert.equal(decide(undefined).reason, 'no_candidate');
+  f.sources[0].configuration.aliases = ['Furniture Store', 'Home Outlet'].map(merchant =>
+    ({ merchant, key: 'furniture', payment_source_id: 14 }));
+  assert.equal(decide('Home Outlet').reason, 'installment_series_review');
+  f.sources[0].configuration.aliases[0].payment_source_id = 6;
+  assert.equal(decide('Home Outlet').reason, 'no_candidate');
+  part.description = null;
+  assert.equal(decide('Bank fee').reason, 'no_candidate');
+  part.description = '(description not supplied)';
+  assert.equal(decide(undefined).reason, 'no_candidate');
+});
+
+test('bank series observations require corroboration, including legacy installments without counts', () => {
+  const f = facts();
+  const o = { payment_source_id: '14', source_id: '2', movement_type: 'expense',
+    source_transaction_date: '2026-11-08', amount_minor: '3400', normalized_merchant: 'furniture store',
+    source_metadata: { channel: 'general_v1_installment' } };
+  f.observations.push(o);
+  const decide = description => core.decideIngestion(f, scope({ payment_source_id: 14, amount: 68, description }));
+  assert.equal(decide('Bank fee').reason, 'no_candidate');
+  assert.equal(decide('Furniture Store').reason, 'installment_series_review');
+  o.amount_minor = '7000';
+  assert.equal(decide('Furniture Store').reason, 'no_candidate');
+  o.amount_minor = '3400';
+  o.source_metadata.channel = 'external_v1';
+  assert.equal(decide('Furniture Store').reason, 'no_candidate');
+  o.accepted_payload = { _creation: { installment_count: 2 } };
+  assert.equal(decide('Bank fee').reason, 'no_candidate');
+  f.sources[0].configuration.aliases = [{ merchant: 'Outlet', key: 'shop' }];
+  o.merchant_key = 'alias:shop';
+  assert.equal(decide('Outlet').reason, 'installment_series_review');
+  const draft = prepare(f, scope({ payment_source_id: 14, amount: 68, description: 'Different' }));
+  o.provider_reference = { provider: 'synthetic', type: 'purchase', scope: 'account', value: 'A' };
+  draft.n.input.provider_reference = { ...o.provider_reference };
+  draft.reference_verified = true;
+  assert.equal(match(f, draft).reason, 'no_candidate');
+  o.reference_verified = true;
+  assert.equal(match(f, draft).reason, 'installment_series_review');
+  draft.n.input.provider_reference.value = 'B';
+  assert.equal(match(f, draft).reason, 'no_candidate');
+});
+
+test('bank whole-purchase overlap uses explicit series facts and exact residual cents', () => {
+  const f = facts();
+  const part = { id: '51', payment_source_id: '14', movement_type: 'expense', currency: 'ILS',
+    transaction_date: '2026-11-08', description: 'Synthetic Store', total_amount: '16.67', installment_count: 6 };
+  f.transactions.push(part);
+  const reason = () => core.decideIngestion(f, scope({ payment_source_id: 14, amount: 100 })).reason;
+  assert.equal(reason(), 'installment_series_review');
+  part.total_amount = '16.65'; // 100.00 less five payments of 16.67
+  assert.equal(reason(), 'installment_series_review');
+  part.links = ['loan'];
+  f.observations.push({ transaction_id: part.id, payment_source_id: '14', movement_type: 'expense',
+    normalized_merchant: 'synthetic store', amount_minor: '1665', source_transaction_date: part.transaction_date, accepted_payload: { _creation: { installment_count: 6 } } });
+  assert.equal(reason(), 'no_candidate');
+  f.observations = [];
+  part.links = [];
+  part.payment_source_id = '6';
+  assert.equal(reason(), 'no_candidate');
+  part.payment_source_id = '14';
+  part.transaction_date = '2026-10-08';
+  assert.equal(reason(), 'no_candidate');
+  part.transaction_date = '2026-11-08';
+  part.installment_count = null;
+  assert.equal(reason(), 'no_candidate');
+});
+
+test('unrelated bank schedules cannot mask a pending review, cash candidate or protected loan', () => {
+  const f = facts(), bank = scope({ payment_source_id: 14 });
+  f.installments.push({ payment_source_id: '14', idempotency_key: null });
+  f.observations.push({ source_id: '2', payment_source_id: '14', movement_type: 'expense',
+    amount_minor: '55755', source_transaction_date: bank.date, transaction_id: null });
+  assert.equal(core.decideIngestion(f, bank).reason, 'pending_observation_review');
+  f.observations = [];
+  const cash = { id: '83', payment_source_id: '14', movement_type: 'expense', currency: 'ILS',
+    transaction_date: bank.date, total_amount: '557.55' };
+  f.transactions.push(cash);
+  assert.equal(core.decideIngestion(f, bank).reason, 'competing_candidates');
+  cash.loan_id = 1;
+  cash.installment_count = 6;
+  assert.equal(core.decideIngestion(f, bank).reason, 'protected_transaction');
+});
+
+test('standalone bank matching preserves installment, source and identity checks', () => {
   const f = facts();
   f.installments.push({ payment_source_id: '14', idempotency_key: 'other-purchase' });
   const reason = fields => core.decideIngestion(f, scope({ payment_source_id: 14, ...fields })).reason;
-  assert.equal(reason({ type: 'expense' }), 'installment_series_review');
-  assert.equal(reason({ type: 'refund' }), 'installment_series_review');
+  assert.equal(reason({ type: 'expense' }), 'no_candidate');
+  assert.equal(reason({ type: 'refund' }), 'no_candidate');
   assert.equal(reason({ type: 'expense', installment_number: 1, installment_count: 3 }), 'installment_series_required');
   assert.equal(reason({ type: 'income', external_id: undefined }), 'identity_evidence_required');
   assert.equal(reason({ type: 'income', payment_source_id: 6 }), 'refund_semantics_required');

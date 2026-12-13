@@ -24,6 +24,8 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
+- Fix false installment reviews for standalone bank debits and explicit refunds in single and bulk ingestion. Unrelated loan or installment history no longer blocks posting. Existing review decisions remain unchanged.
+
 - Accept ordinary bank income through the single and bulk APIs when unrelated purchase installments exist on the same account and there is no matching cash candidate.
 
 - #99 Package 1 CSV acceptance: preserve day/month date text during CSV parsing instead of allowing spreadsheet auto-inference to turn it into a numeric serial. Normalize typed spreadsheet dates using the workbook epoch, validate purchase and billing dates without rollover, and reject invalid date cells. Existing import profiles, source-byte identities and save/ingestion behavior remain unchanged.
