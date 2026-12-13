@@ -96,6 +96,12 @@ function owned(facts, scope) {
       ...(row.bank_movement === 'refund' ? { bank_movement: 'refund' } : {}) } }) };
 }
 
+function merchantKey(source, payment, merchant) {
+  const alias = (source.configuration.aliases || []).find(a => normalizeMerchant(a.merchant) === merchant
+    && (a.payment_source_id == null || sameId(a.payment_source_id, payment)));
+  return alias ? `alias:${alias.key}` : `raw:${merchant}`;
+}
+
 function prepare(facts, scope) {
   const source = sourceFor(facts, scope);
   if (!source || !source.is_active || source.source_kind === 'legacy_api') fail('source_unavailable');
@@ -112,11 +118,9 @@ function prepare(facts, scope) {
   if (unified && payment == null) draft.hold ||= 'payment_source_not_found';
   if (n.input.category_id != null && !facts.categories.some(c => sameId(c.id, n.input.category_id)
     && c.is_active && c.savings_role == null && c.type === n.input.movement_type)) fail('invalid_category');
-  const alias = (source.configuration.aliases || []).find(a => normalizeMerchant(a.merchant) === n.merchant
-    && (a.payment_source_id == null || sameId(a.payment_source_id, payment)));
   const ref = n.input.provider_reference;
-  return { ...draft, n, source, payment, merchant_key: alias ? `alias:${alias.key}` : `raw:${n.merchant}`,
+  return { ...draft, n, source, payment, merchant_key: merchantKey(source, payment, n.merchant),
     reference_verified: ref != null && (source.configuration.verified_references || []).some(r => ['provider', 'type', 'scope'].every(k => r[k] === ref[k])),
     time_verified: source.configuration.time_verified === true && n.instant != null };
 }
-module.exports = { prepare, external, owned, mapPayment, sameId, stripNulls, rejected, sourceFor, randomUUID };
+module.exports = { prepare, merchantKey, external, owned, mapPayment, sameId, stripNulls, rejected, sourceFor, randomUUID };
