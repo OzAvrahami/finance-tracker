@@ -8,9 +8,9 @@ SwiftUI FlowLink companion in the same repository.
 **Start with the [documentation index](docs/README.md)** for setup, architecture,
 database guidance, operator instructions and historical evidence.
 
-[v3.0.0 is the latest published release](https://github.com/OzAvrahami/finance-tracker/releases/tag/v3.0.0). It added per-line Shopping receipt match approval and retired expense creation at checkout.
+[v4.1.0 is the latest published release](https://github.com/OzAvrahami/finance-tracker/releases/tag/v4.1.0). It includes dynamic Budget funding and income reconciliation.
 
-[v4.0.0 is prepared locally and unpublished](docs/history/RELEASE_4_0_0.md). The owner accepted the coordinated Budget architecture and local functionality. Production cutover, acceptance and publication have separate gates.
+[v4.1.1 is prepared locally and unpublished](docs/history/RELEASE_4_1_1.md). It corrects false installment reviews for standalone bank movements.
 
 The application is privately controlled and does not provide multi-user tenant isolation.
 The [v2.0.0 preparation record](docs/history/RELEASE_2_0_0.md) documents the Shopping

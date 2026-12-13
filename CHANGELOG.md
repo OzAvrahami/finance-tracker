@@ -8,6 +8,8 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 > [v3.0.0](https://github.com/OzAvrahami/finance-tracker/releases/tag/v3.0.0) was published on 2026-11-22.
 
+> [v4.1.0](https://github.com/OzAvrahami/finance-tracker/releases/tag/v4.1.0) was published on 2026-12-12. Historical preparation entries below retain their original status at preparation.
+
 ## [Unreleased]
 
 ### Added
@@ -24,8 +26,6 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Fixed
 
-- Fix false installment reviews for standalone bank debits and explicit refunds in single and bulk ingestion. Unrelated loan or installment history no longer blocks posting. Existing review decisions remain unchanged.
-
 - Accept ordinary bank income through the single and bulk APIs when unrelated purchase installments exist on the same account and there is no matching cash candidate.
 
 - #99 Package 1 CSV acceptance: preserve day/month date text during CSV parsing instead of allowing spreadsheet auto-inference to turn it into a numeric serial. Normalize typed spreadsheet dates using the workbook epoch, validate purchase and billing dates without rollover, and reject invalid date cells. Existing import profiles, source-byte identities and save/ingestion behavior remain unchanged.
@@ -39,6 +39,14 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - #90: Replace the Wallet Amount App Intent boundary with directly mapped String and strict, explicit ILS parsing. Unsupported formats produce bounded local structural diagnostics without retaining monetary text. Remove temporary probes; preserve local-first capture and disabled-ingestion holds. Owner configuration mapping is confirmed; permanent-action synthetic and real Wallet runtime verification remain pending.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
+
+## [4.1.1] - Prepared (unpublished)
+
+### Fixed
+
+- Fix false installment reviews for standalone bank debits and explicit refunds in single and bulk ingestion. Unrelated loan or installment history no longer blocks posting. Existing review decisions remain unchanged.
+
+[Patch release notes](docs/history/RELEASE_4_1_1.md)
 
 ## [4.1.0] - Prepared (unpublished)
 
