@@ -10,6 +10,8 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 > [v4.1.0](https://github.com/OzAvrahami/finance-tracker/releases/tag/v4.1.0) was published on 2026-12-12. Historical preparation entries below retain their original status at preparation.
 
+> [v4.1.1](https://github.com/OzAvrahami/finance-tracker/releases/tag/v4.1.1) was published on 2026-12-13.
+
 ## [Unreleased]
 
 ### Added
@@ -39,6 +41,24 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - #90: Replace the Wallet Amount App Intent boundary with directly mapped String and strict, explicit ILS parsing. Unsupported formats produce bounded local structural diagnostics without retaining monetary text. Remove temporary probes; preserve local-first capture and disabled-ingestion holds. Owner configuration mapping is confirmed; permanent-action synthetic and real Wallet runtime verification remain pending.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
+
+## [4.2.0] - Prepared (unpublished)
+
+Prepared on 2026-12-21. The owner accepted the Monthly Budget redesign.
+
+### Added
+
+- Search, filter and sort categories in the Monthly Budget dashboard. Review categories with missing planning details from a single action.
+
+### Changed
+
+- Compare actual and projected balances in separate cards. Move between months with the arrows, month picker or shortcut to the current month.
+- See funding shortfalls, blocked status and available review actions in a compact banner. Expand it for the full funding breakdown.
+- Review unbudgeted expenses alongside category allocations, with the existing total and actions to allocate funds or inspect transactions.
+- Use more of the available space on desktop and ultrawide displays, with stacked cards on mobile. The layout supports Hebrew RTL and light and dark modes.
+- Scan amounts more easily with clearer visual hierarchy, signed deficits and two decimal places for fractional shekel amounts. Whole amounts remain compact.
+
+[Minor release notes](docs/history/RELEASE_4_2_0.md)
 
 ## [4.1.1] - Prepared (unpublished)
 
