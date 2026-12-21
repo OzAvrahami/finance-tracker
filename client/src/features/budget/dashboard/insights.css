@@ -2,11 +2,6 @@
   min-height: 255px;
 }
 
-.budget-insights {
-  display: grid;
-  gap: 10px;
-}
-
 .budget-insights__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -44,6 +39,8 @@
 .budget-insight-list li {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -53,7 +50,7 @@
 }
 
 .budget-insight-list li:last-child { border-block-end: 0; }
-.budget-insight-list__amount { flex: 0 0 auto; font-weight: 700; }
+.budget-insight-list__amount { max-width: 100%; font-weight: 700; }
 .budget-insight-list__amount--negative { color: var(--ft-negative); }
 .budget-insight-list__amount--positive { color: var(--ft-positive); }
 .budget-insight-card__empty { margin: 0; color: var(--ft-text-faint); font-size: 12px; }

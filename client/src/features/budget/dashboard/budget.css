@@ -10,3 +10,5 @@
 @import '../close/close.css';
 @import './overview.css';
 @import '../history/historical.css';
+@import './monthly.css';
+@import '../allocation/categoryBrowser.css';

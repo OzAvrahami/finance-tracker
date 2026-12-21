@@ -21,69 +21,6 @@
   min-width: 0;
 }
 
-.budget-toolbar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.budget-toolbar__spacer {
-  flex: 1 1 20px;
-}
-
-.budget-toolbar__action {
-  min-height: 40px !important;
-  padding: 8px 14px !important;
-  font-size: 12.5px !important;
-  background: var(--ft-glass-hover) !important;
-}
-
-.budget-month-control {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  background: var(--ft-glass-hover);
-  border: 1px solid var(--ft-border);
-  border-radius: 13px;
-}
-
-.budget-month-control:focus-within {
-  outline: 2px solid var(--ft-focus);
-  outline-offset: 2px;
-}
-
-.budget-month-control__arrow {
-  width: 34px !important;
-  height: 34px !important;
-  background: transparent !important;
-  border-color: transparent !important;
-}
-
-.budget-month-control__picker {
-  position: relative;
-  display: grid;
-  min-width: 116px;
-  min-height: 34px;
-  place-items: center;
-  color: var(--ft-text);
-  font-size: 13.5px;
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.budget-month-control__picker input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
 .budget-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -6,17 +6,39 @@ const isNonZero = (value) => compareMoney(value ?? '0.00') !== 0;
 
 const asOutflow = (value) => subtractMoney('0.00', value ?? '0.00');
 
+const BudgetSignals = ({ row }) => {
+  const hasFundedChange = [
+    row.incomingReallocationResolution,
+    row.outgoingReallocation,
+    row.incomingUnbudgetedResolution,
+    row.outgoingUnbudgetedResolution,
+    row.unusedDispositionAdjustment,
+    row.otherAdjustments,
+  ].some(isNonZero);
+  return (
+    <div className="budget-category__signals" aria-label={`מאפייני תקציב ${row.categoryName}`}>
+      <span className={`budget-status budget-status--${row.tone}`}>{row.statusLabel}</span>
+      {row.monthOverride !== null && row.monthOverride !== undefined && (
+        <span className="budget-signal">התאמה לחודש</span>
+      )}
+      {isNonZero(row.incomingCarryover) && <span className="budget-signal">יתרה נכנסת</span>}
+      {isNonZero(row.outgoingCarryover) && <span className="budget-signal">יתרה הועברה</span>}
+      {hasFundedChange && <span className="budget-signal">שינוי ממומן</span>}
+    </div>
+  );
+};
+
 const BudgetDetailsToggle = ({ row, view, expanded, onToggle }) => (
   <button
     type="button"
+    id={`budget-toggle-${view}-${row.id}`}
     className="budget-details-toggle"
     aria-label={`${expanded ? 'הסתרת' : 'הצגת'} פירוט התקציב עבור ${row.categoryName}`}
     aria-expanded={expanded}
-    aria-controls={`budget-composition-${view}-${row.id}`}
+    aria-controls={expanded ? `budget-composition-${view}-${row.id}` : undefined}
     onClick={() => onToggle(row)}
   >
-    פירוט התקציב
-    <ChevronDown size={14} aria-hidden="true" />
+    <ChevronDown size={19} aria-hidden="true" />
   </button>
 );
 
@@ -57,7 +79,7 @@ const BudgetComposition = ({ row, view }) => {
           <p>כך נבנה תקציב החודש מהבסיס ומהשינויים הממומנים שכבר הוחלו.</p>
         </div>
         <span className="budget-composition__final">
-          <span>תקציב החודש</span>
+          <span>הוקצה</span>
           <BudgetMoneyAmount value={row.planned} />
         </span>
       </div>
@@ -116,4 +138,4 @@ const BudgetComposition = ({ row, view }) => {
   );
 };
 
-export { isNonZero, BudgetDetailsToggle, BudgetComposition };
+export { BudgetSignals, BudgetDetailsToggle, BudgetComposition };

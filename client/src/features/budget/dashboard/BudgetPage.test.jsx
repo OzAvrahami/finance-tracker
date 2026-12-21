@@ -28,6 +28,8 @@ const budgetStyles = [
   'src/features/budget/close/close.css',
   'src/features/budget/dashboard/overview.css',
   'src/features/budget/history/historical.css',
+  'src/features/budget/dashboard/monthly.css',
+  'src/features/budget/allocation/categoryBrowser.css',
 ].map(path => readFileSync(path, 'utf8')).join('\n');
 
 vi.mock('../services/budgetApi', () => ({
@@ -105,6 +107,12 @@ const settle = async () => {
   return screen.findByRole('table', { name: 'תקציבים לפי קטגוריית הוצאה' });
 };
 
+const openTools = () => userEvent.click(screen.getByRole('button', { name: 'פעולות נוספות' }));
+const expandFood = async () => {
+  const toggle = screen.queryAllByRole('button', { name: 'הצגת פירוט התקציב עבור מזון' })[0];
+  if (toggle) await userEvent.click(toggle);
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('crypto', { randomUUID: vi.fn(() => 'request-key') });
@@ -147,6 +155,136 @@ beforeEach(() => {
   getBudgetMonthClosePreview.mockResolvedValue({ data: null });
 });
 
+describe('monthly presentation', () => {
+  const dashboard = (planning, funding = {}) => ({
+    approved: true, can_publish: true, sources: [], receipts: [], pending: [], advances: [],
+    calculation: { actual: '825.00', coverage: [], remainder: '0.00' },
+    planning: { actual_result: '0.00', expenses: '825.00', effective: '900.00', ...planning },
+    funding: { capacity: '0.00', outstanding: '0.00', retained_categories: [], sources: {}, ...funding },
+  });
+
+  it('renders actual zero separately from a signed projected deficit', async () => {
+    getFundedBudgetMonth.mockResolvedValue({ data: fundedState({
+      dashboard: dashboard({ planned: '1000.00', expected_result: '-100.00' }),
+    }) });
+    await settle();
+    expect(screen.getByLabelText('הכנסות והוצאות בפועל')).toHaveTextContent('₪0');
+    expect(screen.getByLabelText('תכנון לכל החודש')).toHaveTextContent('−₪100');
+    expect(screen.getByLabelText('תכנון לכל החודש')).toHaveTextContent('₪1,000');
+  });
+
+  it('groups missing plans, clears search for review and keeps the funding alert visible', async () => {
+    const unresolved_categories = [{ category: 1, name: 'מזון' }, { category: 2, name: 'תחבורה' }];
+    getFundedBudgetMonth.mockResolvedValue({ data: fundedState({
+      dashboard: dashboard({ unresolved_categories, planned: null, expected_result: null }, {
+        posted: '1200.00', outstanding: '40.00', release_required: '30.00', replacement_after_release: '10.00',
+      }),
+      categories: [categoryState(), categoryState({ budget_id: 12, category_id: 2, categories: categories[1] })],
+    }) });
+    await settle();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'מזון' } });
+    const projection = screen.getByLabelText('תכנון לכל החודש');
+    expect(projection).toHaveTextContent('—');
+    expect(within(projection).getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(within(projection).getByRole('button'));
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('button', { name: /תכנון חסר/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+    await expandFood();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: /עריכת תקציב/ })).toBeEnabled();
+    const funding = screen.getByLabelText('מצב המימון');
+    expect(funding).toHaveTextContent('סגירת החודש חסומה');
+    expect(within(funding).getByRole('alert')).toHaveTextContent('₪40');
+    const disclosure = within(funding).getByText('פירוט המימון').closest('details');
+    expect(disclosure.open).toBe(false);
+    await userEvent.click(within(funding).getByText('פירוט המימון'));
+    expect(disclosure.open).toBe(true);
+    for (const amount of ['₪30', '₪10']) expect(disclosure).toHaveTextContent(amount);
+    await userEvent.click(within(funding).getByRole('button', { name: 'לסקירת ההקצאות' }));
+    expect(screen.getByRole('button', { name: /^הכול/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(getFundedBudgetMonth).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a single missing plan directly and returns keyboard focus on Escape', async () => {
+    getFundedBudgetMonth.mockResolvedValue({ data: fundedState({
+      dashboard: dashboard({ unresolved_categories: [{ category: '1', name: 'מזון' }],
+        planned: null, expected_result: null }),
+    }) });
+    const table = await settle();
+    await userEvent.click(screen.getByRole('button', { name: 'לבדיקת התקציב של מזון' }));
+    expect(within(table).getByLabelText('פירוט התקציב עבור מזון')).toBeInTheDocument();
+    await openTools();
+    await userEvent.tab();
+    await userEvent.keyboard('{Escape}');
+    const toggle = screen.getByRole('button', { name: 'פעולות נוספות' });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows fractional amounts consistently without losing exact income evidence', async () => {
+    const data = dashboard({ actual_result: '8858.20', expenses: '5481.80', expected_result: '-115.10',
+      planned: '1015.10' }, { outstanding: '64.50', release_required: '64.50', replacement_after_release: '0.00' });
+    data.sources = [{ id: 1, label: 'מקור', effective: '1234.5678', dates: [] }];
+    getFundedBudgetMonth.mockResolvedValue({ data: fundedState({ dashboard: data }) });
+    await settle();
+    expect(screen.getByText('+₪8,858.20')).toBeInTheDocument();
+    expect(screen.getByText('₪5,481.80')).toBeInTheDocument();
+    expect(screen.getByText('−₪115.10')).toBeInTheDocument();
+    expect(screen.getByText('₪1,234.5678')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('מצב המימון')).getByRole('alert')).toHaveTextContent(
+      'חסרים ₪64.50 לכיסוי הסכומים שהוקצו לקטגוריות.');
+    expect(screen.getByRole('button', { name: 'לסקירת ההקצאות' })).toBeEnabled();
+  });
+
+  it('keeps a non-releasable gap visible without adding a release action', async () => {
+    getFundedBudgetMonth.mockResolvedValue({ data: fundedState({
+      dashboard: dashboard({}, { outstanding: '100.00', release_required: '0.00', replacement_after_release: '100.00' }),
+    }) });
+    await settle();
+    const funding = screen.getByLabelText('מצב המימון');
+    expect(within(funding).getByRole('alert')).toHaveTextContent('פער מימון להסדרה · ₪100');
+    expect(within(funding).queryByRole('button', { name: 'לסקירת ההקצאות' })).toBeNull();
+  });
+
+  it('keeps savings and insights independently collapsible without reloading the month', async () => {
+    await settle();
+    const extras = screen.getByText('פעולות ומידע נוסף');
+    const insights = screen.getByText('תמונת מצב לפי קטגוריות');
+    expect(extras.closest('details').open).toBe(false);
+    expect(insights.closest('details').open).toBe(false);
+    await userEvent.click(extras);
+    expect(within(extras.closest('details')).getByRole('button', { name: 'העברת עודף לחיסכון' })).toBeEnabled();
+    await userEvent.click(insights);
+    expect(screen.getByText('החריגות הגבוהות')).toBeVisible();
+    expect(screen.getByText('קטגוריות בניצול נמוך')).toBeVisible();
+    await userEvent.click(extras);
+    expect(insights.closest('details').open).toBe(true);
+    expect(getFundedBudgetMonth).toHaveBeenCalledTimes(1);
+  });
+
+  it('sorts existing rows, preserves a filtered draft and keeps the full unbudgeted total', async () => {
+    const extra = categoryState({ budget_id: 13, category_id: 4, categories: { name: 'ביגוד' },
+      actual_spent: '1400.00', remaining: '-200.00', deficit: '200.00' });
+    const state = fundedState();
+    getFundedBudgetMonth.mockResolvedValue({ data: { ...state, categories: [...state.categories, extra] } });
+    const table = await settle();
+    await userEvent.selectOptions(screen.getByLabelText('מיון קטגוריות'), 'spent');
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('ביגוד');
+    await userEvent.click(screen.getByRole('button', { name: /^בחריגה/ }));
+    expect(table).toHaveTextContent('−₪200');
+    expect(table).not.toHaveTextContent('מזון');
+    await userEvent.click(screen.getByRole('button', { name: /^הכול/ }));
+    await expandFood();
+    await userEvent.click(within(table).getByRole('button', { name: /עריכת תקציב עבור מזון/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^ללא הקצאה/ }));
+    expect(within(table).getByRole('button', { name: /ביטול עריכת תקציב/ })).toBeEnabled();
+    expect(screen.getByLabelText('סך הוצאות מחוץ לתקציב')).toHaveTextContent('₪75');
+    expect(getFundedBudgetMonth).toHaveBeenCalledTimes(1);
+    expect(setBudgetMonthOverride).not.toHaveBeenCalled();
+  });
+});
+
 describe('canonical funded monthly read', () => {
   it('loads canonical funded totals separately from all actual spending', async () => {
     await settle();
@@ -176,7 +314,7 @@ describe('canonical funded monthly read', () => {
     const categoryList = screen.getByRole('table', { name: 'תקציבים לפי קטגוריית הוצאה' });
     expect(toolbarCard.compareDocumentPosition(unbudgetedPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(summaryCard.compareDocumentPosition(unbudgetedPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(unbudgetedPanel.compareDocumentPosition(categoryList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(categoryList.compareDocumentPosition(unbudgetedPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('renders every active funded row in both desktop and mobile views', async () => {
@@ -203,8 +341,8 @@ describe('canonical funded monthly read', () => {
 
   it('renders all unbudgeted expenses as one responsive financial list with bounded actions', async () => {
     const unbudgeted = [
-      [3, 'Electronics', '🔌', '17.90', '₪17.9'],
-      [10, 'לא ידוע', '❓', '2607.70', '₪2,607.7'],
+      [3, 'Electronics', '🔌', '17.90', '₪17.90'],
+      [10, 'לא ידוע', '❓', '2607.70', '₪2,607.70'],
       [11, 'תחבורה ציבורית', '🚌', '264.00', '₪264'],
       [14, 'בילוי ופנאי', '🎭', '536.00', '₪536'],
       [15, 'סופר פארם', '🧴', '466.86', '₪466.86'],
@@ -256,7 +394,7 @@ describe('canonical funded monthly read', () => {
   });
 
   it('stacks unbudgeted rows on mobile without a forced horizontal table', () => {
-    expect(budgetStyles).toMatch(/@media \(max-width: 820px\)[\s\S]*\.budget-unbudgeted-panel__row[\s\S]*grid-template-areas:/);
+    expect(budgetStyles).toMatch(/@container budget \(max-width: 760px\)[\s\S]*\.budget-unbudgeted-panel__row[\s\S]*grid-template-areas:/);
     expect(budgetStyles).toMatch(/\.budget-unbudgeted-panel__actions > \*[\s\S]*width: 100% !important/);
     expect(budgetStyles).not.toMatch(/\.budget-unbudgeted-panel__table\s*\{[^}]*overflow-x\s*:/);
   });
@@ -306,7 +444,7 @@ describe('canonical funded monthly read', () => {
 
   it('renders final funded, actual, remaining, and the responsive duplicate', async () => {
     const table = await settle();
-    expect(within(table).getByText('תקציב החודש')).toBeInTheDocument();
+    expect(within(table).getByText('הוקצה')).toBeInTheDocument();
     expect(within(table).getByText('₪1,200')).toBeInTheDocument();
     expect(within(table).getByText('₪750')).toBeInTheDocument();
     expect(within(table).getByText('₪450')).toBeInTheDocument();
@@ -314,7 +452,8 @@ describe('canonical funded monthly read', () => {
     expect(within(table).getByRole('button', { name: 'הצגת פירוט התקציב עבור מזון' })).toHaveAttribute('aria-expanded', 'false');
     const mobile = screen.getByRole('list', { name: 'תקציבים לפי קטגוריית הוצאה' });
     expect(within(mobile).getByText('מזון')).toBeInTheDocument();
-    expect(within(mobile).getByText('תקציב החודש')).toBeInTheDocument();
+    expect(within(mobile).getByText('הוקצה')).toBeInTheDocument();
+    await expandFood();
     expect(within(table).getByRole('button', { name: 'עריכת תקציב עבור מזון' })).toBeInTheDocument();
     expect(within(table).getByRole('button', { name: 'הסרת תקציב פעיל עבור מזון' })).toBeInTheDocument();
     expect(within(mobile).getByRole('button', { name: 'עריכת תקציב עבור מזון' })).toBeInTheDocument();
@@ -336,7 +475,8 @@ describe('canonical funded monthly read', () => {
 
     const mobile = screen.getByRole('list', { name: 'תקציבים לפי קטגוריית הוצאה' });
     const card = within(mobile).getByRole('listitem');
-    expect(within(card.querySelector('.budget-mobile-card__header')).queryAllByRole('button')).toHaveLength(0);
+    await userEvent.click(within(card).getByRole('button', { name: `הצגת פירוט התקציב עבור ${longName}` }));
+    expect(within(card.querySelector('.budget-mobile-card__header')).queryByRole('button', { name: /עריכת/ })).toBeNull();
     expect(card.querySelector('.budget-mobile-card__footer')).toContainElement(
       within(card).getByRole('button', { name: `עריכת תקציב עבור ${longName}` }),
     );
@@ -358,8 +498,8 @@ describe('canonical funded monthly read', () => {
     }) });
     const table = await settle();
     expect(within(table).queryByText('הסכום שנקבע בתחילת החודש היה')).not.toBeInTheDocument();
-    expect(within(table).getByText('התאמה לחודש')).toBeInTheDocument();
     await userEvent.click(within(table).getByRole('button', { name: 'הצגת פירוט התקציב עבור מזון' }));
+    expect(within(table).getByText('התאמה לחודש')).toBeInTheDocument();
     const details = within(table).getByLabelText('פירוט התקציב עבור מזון');
     expect(details).toHaveAttribute('data-reconciled', 'true');
     expect(within(details).getByText(/הסכום הזה מחליף את בסיס החודש ואינו תוספת עליו/)).toBeInTheDocument();
@@ -382,8 +522,8 @@ describe('canonical funded monthly read', () => {
       })],
     }) });
     const table = await settle();
-    expect(within(table).getByText('התאמה לחודש')).toBeInTheDocument();
     await userEvent.click(within(table).getByRole('button', { name: 'הצגת פירוט התקציב עבור מזון' }));
+    expect(within(table).getByText('התאמה לחודש')).toBeInTheDocument();
     const details = within(table).getByLabelText('פירוט התקציב עבור מזון');
     expect(within(details).getByText(/התאמה לחודש זה:/)).toHaveTextContent('₪0');
     expect(details).toHaveAttribute('data-reconciled', 'true');
@@ -421,7 +561,7 @@ describe('canonical funded monthly read', () => {
     }) });
     await settle();
     expect(screen.getAllByText('גירעון').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('₪200').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('−₪200').length).toBeGreaterThan(0);
     expect(within(screen.getByLabelText(/סיכום תקציב/)).getByText('₪300')).toBeInTheDocument();
   });
 
@@ -536,7 +676,8 @@ describe('canonical funded monthly read', () => {
     }) });
     await settle();
     expect(screen.getAllByText('₪9,007,199,254,740,993.01').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('₪0.3').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₪0.30').length).toBeGreaterThan(0);
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     const input = document.getElementById('budget-amount-desktop-11');
     expect(input.value).toBe('9007199254740993.01');
@@ -682,11 +823,12 @@ describe('funded budget commands', () => {
 
   it('adds confirmed manual funds with a source label and idempotency key', async () => {
     await settle();
+    await openTools();
     fireEvent.click(screen.getByRole('button', { name: 'הוספת כסף זמין' }));
     await waitFor(() => expect(document.getElementById('budget-funding-source')).toBeInTheDocument());
     await userEvent.type(document.getElementById('budget-funding-source'), 'יתרה מאושרת בחשבון');
     await userEvent.type(document.getElementById('budget-funding-amount'), '500');
-    await userEvent.click(screen.getAllByRole('button', { name: 'הוספת כסף זמין' })[1]);
+    await userEvent.click(screen.getByRole('button', { name: 'הוספת כסף זמין' }));
     expect(addManualBudgetFunding).toHaveBeenCalledWith({ month: new Date().toISOString().slice(0, 7), amount: '500', source_label: 'יתרה מאושרת בחשבון', registration_nonce: 'request-key' });
     await waitFor(() => expect(getFundedBudgetMonth).toHaveBeenCalledTimes(2));
   });
@@ -696,11 +838,12 @@ describe('funded budget commands', () => {
     addManualBudgetFunding.mockRejectedValueOnce(new Error('response lost'));
     await settle();
     const openAndFill = async () => {
+      await openTools();
       await userEvent.click(screen.getByRole('button', { name: 'הוספת כסף זמין' }));
       await userEvent.type(document.getElementById('budget-funding-source'), 'מקור');
       await userEvent.type(document.getElementById('budget-funding-amount'), '10');
     };
-    const submit = () => userEvent.click(screen.getAllByRole('button', { name: 'הוספת כסף זמין' })[1]);
+    const submit = () => userEvent.click(screen.getByRole('button', { name: 'הוספת כסף זמין' }));
     await openAndFill();
     await submit();
     await submit();
@@ -738,6 +881,7 @@ describe('funded budget commands', () => {
 
   it('changes only the selected month base through the bounded override command', async () => {
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     const input = document.getElementById('budget-amount-desktop-11');
     expect(screen.getAllByText(/תקציב חודשי קבוע/).length).toBeGreaterThan(0);
@@ -755,6 +899,7 @@ describe('funded budget commands', () => {
     await settle();
     await userEvent.click(screen.getByRole('button', { name: 'חודש הבא' }));
     await waitFor(() => expect(getFundedBudgetMonth).toHaveBeenCalledTimes(2));
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     expect(screen.getAllByLabelText('רק החודש הזה')[0]).toBeChecked();
     expect(screen.queryByLabelText('החודש הזה וגם להבא')).not.toBeInTheDocument();
@@ -777,6 +922,7 @@ describe('funded budget commands', () => {
     await settle();
     expect(screen.queryByText(/בסיס מקורי/)).not.toBeInTheDocument();
     expect(screen.queryByText(/בסיס אפקטיבי/)).not.toBeInTheDocument();
+    await expandFood();
     expect(screen.getAllByText('התאמה לחודש').length).toBeGreaterThan(0);
     expect(screen.getAllByText('יתרה נכנסת').length).toBeGreaterThan(0);
 
@@ -805,6 +951,7 @@ describe('funded budget commands', () => {
     expect(setBudgetMonthOverride).not.toHaveBeenCalled();
 
     await waitFor(() => expect(getFundedBudgetMonth).toHaveBeenCalledTimes(2));
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     await userEvent.click(screen.getAllByRole('button', { name: 'הסר שינוי לחודש זה' })[0]);
     expect(removeBudgetMonthOverride).toHaveBeenCalledWith(
@@ -822,6 +969,7 @@ describe('funded budget commands', () => {
 
   it('cancels an edit without sending a mutation', async () => {
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     const input = document.getElementById('budget-amount-desktop-11');
     await userEvent.clear(input);
@@ -834,6 +982,7 @@ describe('funded budget commands', () => {
   it('retains the exact entered value when an edit fails', async () => {
     setBudgetMonthOverride.mockRejectedValueOnce(new Error('save failed'));
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     const input = document.getElementById('budget-amount-desktop-11');
     await userEvent.clear(input);
@@ -849,6 +998,7 @@ describe('funded budget commands', () => {
       response: { data: { error: 'MONTH_OVERRIDE_RELEASE_BLOCKED: exact details' } },
     });
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     const input = document.getElementById('budget-amount-desktop-11');
     await userEvent.clear(input);
@@ -870,6 +1020,7 @@ describe('funded budget commands', () => {
       blocking_months: [{ month: '2026-11', reason: 'release_blocked' }],
     } });
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'עריכת תקציב עבור מזון' })[0]);
     await userEvent.click(screen.getAllByLabelText('החודש הזה וגם להבא')[0]);
     await userEvent.click(screen.getAllByRole('button', { name: 'סקירת השינוי' })[0]);
@@ -880,6 +1031,7 @@ describe('funded budget commands', () => {
 
   it('maps removal to the provenance-preserving command', async () => {
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'הסרת תקציב פעיל עבור מזון' })[0]);
     expect(screen.getByRole('heading', { name: 'הסרת תקציב הקטגוריה' })).toBeInTheDocument();
     expect(screen.getByText(/היסטוריית התקציב וההוצאות נשמרות/)).toBeInTheDocument();
@@ -890,12 +1042,14 @@ describe('funded budget commands', () => {
 
   it('cancels removal without mutation and retains the dialog and row after failure', async () => {
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'הסרת תקציב פעיל עבור מזון' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'ביטול' }));
     expect(removeFundedBudget).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: 'הסרת תקציב הקטגוריה' })).not.toBeInTheDocument();
 
     removeFundedBudget.mockRejectedValueOnce(new Error('remove failed'));
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'הסרת תקציב פעיל עבור מזון' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'הסרת התקציב' }));
     expect(await screen.findByText(/הסרת התקציב נכשלה/)).toBeInTheDocument();
@@ -907,6 +1061,7 @@ describe('funded budget commands', () => {
   it('copies atomically and reports destination funding failures', async () => {
     copyBudget.mockRejectedValueOnce({ response: { data: { error: 'Insufficient unallocated funds in destination month' } } });
     await settle();
+    await openTools();
     await userEvent.click(screen.getByRole('button', { name: 'העתקת התקציב לחודש אחר' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/^חודש יעד/), { target: { value: '2026-09' } });
@@ -918,6 +1073,7 @@ describe('funded budget commands', () => {
 
   it('closes a successful copy flow and refreshes canonical funded state', async () => {
     await settle();
+    await openTools();
     await userEvent.click(screen.getByRole('button', { name: 'העתקת התקציב לחודש אחר' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/יעדי הקטגוריות.*יועתקו לחודש/)).toBeInTheDocument();
@@ -948,6 +1104,7 @@ describe('funded budget commands', () => {
       ],
     }) });
     await settle();
+    await openTools();
     await userEvent.click(screen.getByRole('button', { name: 'העברת תקציב' }));
     expect(getBudgetReallocationPreview).not.toHaveBeenCalled();
     fireEvent.change(document.getElementById('budget-reallocation-source'), { target: { value: 'category:1' } });
@@ -984,6 +1141,7 @@ describe('funded budget commands', () => {
       return { data: {} };
     });
     await settle();
+    await expandFood();
     await userEvent.click(screen.getAllByRole('button', { name: 'פתרון חריגה' })[0]);
     await waitFor(() => expect(screen.getByRole('button', { name: 'פתרון החריגה' })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'פתרון החריגה' }));
@@ -1016,6 +1174,7 @@ describe('funded budget commands', () => {
       response: { data: { error: 'DEFICIT_RESOLUTION_PREVIEW_STALE: refresh' } },
     });
     await settle();
+    await expandFood();
     const resolveButtons = screen.getAllByRole('button', { name: 'פתרון חריגה' });
     expect(resolveButtons).toHaveLength(2);
     await userEvent.click(resolveButtons[0]);
@@ -1056,10 +1215,12 @@ describe('funded budget commands', () => {
       })],
     }) }));
     await settle();
+    await openTools();
     expect(screen.getByRole('button', { name: 'העברת תקציב' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'חודש קודם' }));
     await waitFor(() => expect(getFundedBudgetMonth).toHaveBeenLastCalledWith(previousMonth(current), { dashboard: true }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'העברת תקציב' })).not.toBeInTheDocument());
+    await expandFood();
     expect(screen.getAllByRole('button', { name: 'פתרון חריגה' })).toHaveLength(2);
   });
 

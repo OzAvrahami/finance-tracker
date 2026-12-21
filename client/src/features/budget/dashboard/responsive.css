@@ -20,28 +20,7 @@
     padding-block-end: calc(96px + env(safe-area-inset-bottom));
   }
 
-  .budget-overview,
-  .budget-toolbar-card {
-    padding: 14px !important;
-  }
-
-  .budget-toolbar__spacer {
-    display: none;
-  }
-
-  .budget-month-control {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .budget-month-control__picker {
-    flex: 1;
-  }
-
-  .budget-toolbar__action {
-    flex: 1 1 calc(50% - 5px);
-    min-height: 44px !important;
-  }
+  .budget-overview { padding: 14px !important; }
 
   .budget-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -51,17 +30,6 @@
   .budget-summary-secondary {
     grid-template-columns: 1fr;
     gap: 1px;
-  }
-
-  .budget-unbudgeted-panel__heading {
-    flex-direction: column;
-  }
-
-  .budget-unbudgeted-panel__total {
-    width: 100%;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    text-align: start;
   }
 
   .budget-summary-metric {
@@ -210,9 +178,6 @@
 }
 
 @media (max-width: 390px) {
-  .budget-toolbar__action {
-    flex-basis: 100%;
-  }
 
   .budget-mobile-card__header {
     align-items: flex-start;

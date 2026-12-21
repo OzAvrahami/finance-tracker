@@ -1,14 +1,15 @@
 import { ProgressBar, TechnicalValue, IconButton } from '../../../components/ui/index';
-import { Pencil, ShieldCheck, Trash2 } from 'lucide-react';
-import { isNonZero, BudgetDetailsToggle, BudgetComposition } from './CategoryComposition';
+import { Shapes, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
+import { compareMoney } from '../../../utils/money';
+import { BudgetSignals, BudgetDetailsToggle, BudgetComposition } from './CategoryComposition';
 import BudgetMoneyAmount from '../presentation/BudgetMoneyAmount';
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { BudgetEditor } from './CategoryEditor';
 
 const BudgetProgress = ({ row }) => (
   <div className="budget-progress">
     <div className="budget-progress__meta">
-      <span>{row.statusLabel}</span>
+      <span className="u-sr-only">{row.statusLabel}</span>
       <TechnicalValue>{row.percent}%</TechnicalValue>
     </div>
     <ProgressBar
@@ -34,7 +35,7 @@ const BudgetActions = ({ row, disabled, onEdit, onDelete, onResolveDeficit, canR
       size="sm"
       aria-label={`עריכת תקציב עבור ${row.categoryName}`}
       disabled={disabled}
-      onClick={() => onEdit(row)}
+      title="עריכת תקציב" onClick={() => onEdit(row)}
     >
       <Pencil size={15} aria-hidden="true" />
     </IconButton>
@@ -44,58 +45,28 @@ const BudgetActions = ({ row, disabled, onEdit, onDelete, onResolveDeficit, canR
       className="budget-row-actions__delete"
       aria-label={`הסרת תקציב פעיל עבור ${row.categoryName}`}
       disabled={disabled}
-      onClick={() => onDelete(row)}
+      title="הסרת תקציב" onClick={() => onDelete(row)}
     >
       <Trash2 size={15} aria-hidden="true" />
     </IconButton>
   </div>
 );
 
-const BudgetSignals = ({ row }) => {
-  const hasFundedChange = [
-    row.incomingReallocationResolution,
-    row.outgoingReallocation,
-    row.incomingUnbudgetedResolution,
-    row.outgoingUnbudgetedResolution,
-    row.unusedDispositionAdjustment,
-    row.otherAdjustments,
-  ].some(isNonZero);
-  return (
-    <div className="budget-category__signals" aria-label={`מאפייני תקציב ${row.categoryName}`}>
-      <span className={`budget-status budget-status--${row.tone}`}>{row.statusLabel}</span>
-      {row.monthOverride !== null && row.monthOverride !== undefined && (
-        <span className="budget-signal">התאמה לחודש</span>
-      )}
-      {isNonZero(row.incomingCarryover) && <span className="budget-signal">יתרה נכנסת</span>}
-      {isNonZero(row.outgoingCarryover) && <span className="budget-signal">יתרה הועברה</span>}
-      {hasFundedChange && <span className="budget-signal">שינוי ממומן</span>}
-    </div>
-  );
-};
-
-const CategoryIdentity = ({ row }) => (
-  <div className="budget-category">
-    {row.categoryIcon && <span className="budget-category__icon" aria-hidden="true">{row.categoryIcon}</span>}
-    <div className="budget-category__body">
+const CategoryIdentity = ({ row, expanded, onToggle, view, editing }) => (
+  <button className="budget-category" type="button" disabled={editing}
+    aria-expanded={expanded} aria-controls={expanded ? `budget-composition-${view}-${row.id}` : undefined}
+    onClick={() => onToggle(row)}>
+    <span className="budget-category__icon" aria-hidden="true">{row.categoryIcon || <Shapes size={18} />}</span>
+    <span className="budget-category__body">
       <span className="budget-category__name">{row.categoryName}</span>
-      <BudgetSignals row={row} />
-    </div>
-  </div>
+      {row.isDeficit && <small>חריגה מההקצאה</small>}
+    </span>
+  </button>
 );
 
-const RemainingAmount = ({ row, compact = false }) => (
-  <div className={`budget-remaining budget-remaining--${row.isDeficit ? 'negative' : 'positive'}`}>
-    {!compact && <span className="budget-remaining__label">{row.isDeficit ? 'חריגה' : 'נותר'}</span>}
-    <BudgetMoneyAmount value={row.remainingAbsolute} />
-  </div>
-);
-
-const MonthBudget = ({ row, view, expanded, onToggleDetails, showToggle = true }) => (
-  <div className="budget-month-funded">
-    <BudgetMoneyAmount className="budget-month-funded__value" value={row.planned} />
-    {showToggle && (
-      <BudgetDetailsToggle row={row} view={view} expanded={expanded} onToggle={onToggleDetails} />
-    )}
+const RemainingAmount = ({ row }) => (
+  <div className={`budget-remaining budget-remaining--${row.isDeficit ? 'negative' : compareMoney(row.remaining) > 0 ? 'positive' : 'neutral'}`}>
+    <BudgetMoneyAmount value={row.remaining} />
   </div>
 );
 
@@ -120,15 +91,49 @@ const BudgetList = ({
   onRequestDelete,
   onResolveDeficit,
   canResolveDeficit,
-}) => (
-  <section className="budget-list-region" aria-labelledby="budget-list-title">
-    <div className="budget-list-heading">
-      <div>
-        <h2 id="budget-list-title">תקציבים לפי קטגוריה</h2>
-        <p>תקציב החודש כולל יתרות ושינויים ממומנים שכבר הוחלו. הפירוט המלא זמין בכל שורה.</p>
-      </div>
-    </div>
+}) => {
+  const lastEditor = useRef(null);
+  useEffect(() => {
+    const id = editingId ?? lastEditor.current;
+    lastEditor.current = editingId;
+    if (id == null) return;
+    const control = editingId == null ? 'toggle' : 'amount';
+    const target = ['desktop', 'mobile']
+      .map(view => document.getElementById(`budget-${control}-${view}-${id}`))
+      .find(element => element?.getClientRects().length);
+    (target ?? document.getElementById('budget-category-allocations'))?.focus();
+  }, [editingId]);
 
+  function details(row, view) {
+    if (editingId === row.id) return (
+      <BudgetEditor row={row} view={view} month={selectedMonth}
+        value={editAmount} scope={editScope} allowCombined={allowCombinedEdit}
+        pending={editPending} error={editError} propagationPreview={editPropagationPreview}
+        onChange={onEditAmountChange} onScopeChange={onEditScopeChange}
+        onSave={onSaveEdit} onRemoveOverride={onRemoveOverride} onCancel={onCancelEdit} />
+    );
+    if (expandedBudgetId !== row.id) return null;
+    return <>
+      <div className="budget-mobile-card__footer monthly-row-actions">
+        <BudgetSignals row={row} />
+        <BudgetActions row={row} disabled={editPending} onEdit={onStartEdit}
+          onDelete={onRequestDelete} onResolveDeficit={onResolveDeficit} canResolveDeficit={canResolveDeficit} />
+      </div>
+      <BudgetComposition row={row} view={view} />
+    </>;
+  }
+
+  function identity(row, view) {
+    return <CategoryIdentity row={row} view={view} expanded={expandedBudgetId === row.id}
+      editing={editingId === row.id} onToggle={onToggleDetails} />;
+  }
+
+  function toggle(row, view) {
+    return editingId !== row.id && <BudgetDetailsToggle row={row} view={view}
+      expanded={expandedBudgetId === row.id} onToggle={onToggleDetails} />;
+  }
+
+  return <>
     <div className="budget-table-wrap">
       <table className="budget-table">
         <caption className="u-sr-only">תקציבים לפי קטגוריית הוצאה</caption>
@@ -140,145 +145,54 @@ const BudgetList = ({
           <col className="budget-col-progress" />
           <col className="budget-col-actions" />
         </colgroup>
-        <thead>
-          <tr>
-            <th scope="col">קטגוריה</th>
-            <th scope="col">תקציב החודש</th>
-            <th scope="col">הוצאה בפועל</th>
-            <th scope="col">נותר / חריגה</th>
-            <th scope="col">ניצול</th>
-            <th scope="col"><span className="u-sr-only">פעולות</span></th>
-          </tr>
-        </thead>
+        <thead><tr>
+          <th scope="col">קטגוריה</th>
+          <th scope="col" title="הסכום שהוקצה כולל יתרות ושינויים ממומנים. הפירוט המלא זמין בכל שורה.">הוקצה</th>
+          <th scope="col">הוצאה בפועל</th>
+          <th scope="col">נותר / חריגה</th>
+          <th scope="col">ניצול ההקצאה</th>
+          <th scope="col"><span className="u-sr-only">פעולות</span></th>
+        </tr></thead>
         <tbody>
-          {rows.map((row) => {
-            const isEditing = editingId === row.id;
-            const expanded = expandedBudgetId === row.id;
-            return (
-              <Fragment key={row.id}>
-                <tr className={`budget-table__row budget-table__row--${row.tone}`}>
-                  <td><CategoryIdentity row={row} /></td>
-                  <td>
-                    <MonthBudget
-                      row={row}
-                      view="desktop"
-                      expanded={expanded}
-                      onToggleDetails={onToggleDetails}
-                      showToggle={!isEditing}
-                    />
-                  </td>
-                  <td><span className="budget-actual-amount"><BudgetMoneyAmount value={row.actual} /></span></td>
-                  <td><RemainingAmount row={row} /></td>
-                  <td><BudgetProgress row={row} /></td>
-                  <td>
-                    {!isEditing && (
-                      <BudgetActions
-                        row={row}
-                        disabled={editPending}
-                        onEdit={onStartEdit}
-                        onDelete={onRequestDelete}
-                        onResolveDeficit={onResolveDeficit}
-                        canResolveDeficit={canResolveDeficit}
-                      />
-                    )}
-                  </td>
-                </tr>
-                {isEditing && (
-                  <tr className="budget-table__editor-row">
-                    <td colSpan="6">
-                      <BudgetEditor
-                        row={row}
-                        view="desktop"
-                        month={selectedMonth}
-                        value={editAmount}
-                        scope={editScope}
-                        allowCombined={allowCombinedEdit}
-                        pending={editPending}
-                        error={editError}
-                        propagationPreview={editPropagationPreview}
-                        onChange={onEditAmountChange}
-                        onScopeChange={onEditScopeChange}
-                        onSave={onSaveEdit}
-                        onRemoveOverride={onRemoveOverride}
-                        onCancel={onCancelEdit}
-                      />
-                    </td>
-                  </tr>
-                )}
-                {expanded && !isEditing && (
-                  <tr className="budget-table__details-row">
-                    <td colSpan="6"><BudgetComposition row={row} view="desktop" /></td>
-                  </tr>
-                )}
-              </Fragment>
-            );
+          {rows.map(row => {
+            const extra = details(row, 'desktop');
+            return <Fragment key={row.id}>
+              <tr className={`budget-table__row budget-table__row--${row.tone}`}>
+                <td>{identity(row, 'desktop')}</td>
+                <td><BudgetMoneyAmount value={row.planned} /></td>
+                <td><BudgetMoneyAmount value={row.actual} /></td>
+                <td><RemainingAmount row={row} /></td>
+                <td><BudgetProgress row={row} /></td>
+                <td>{toggle(row, 'desktop')}</td>
+              </tr>
+              {extra && <tr className={editingId === row.id ? 'budget-table__editor-row' : 'budget-table__details-row'}>
+                <td colSpan="6">{extra}</td>
+              </tr>}
+            </Fragment>;
           })}
         </tbody>
       </table>
     </div>
-
     <div className="budget-mobile-list" role="list" aria-label="תקציבים לפי קטגוריית הוצאה">
-      {rows.map((row) => {
-        const isEditing = editingId === row.id;
-        const expanded = expandedBudgetId === row.id;
-        return (
-          <article key={row.id} className={`budget-mobile-card budget-mobile-card--${row.tone}`} role="listitem">
-            <header className="budget-mobile-card__header">
-              <CategoryIdentity row={row} />
-            </header>
-            {isEditing ? (
-              <BudgetEditor
-                row={row}
-                view="mobile"
-                month={selectedMonth}
-                value={editAmount}
-                scope={editScope}
-                allowCombined={allowCombinedEdit}
-                pending={editPending}
-                error={editError}
-                propagationPreview={editPropagationPreview}
-                onChange={onEditAmountChange}
-                onScopeChange={onEditScopeChange}
-                onSave={onSaveEdit}
-                onRemoveOverride={onRemoveOverride}
-                onCancel={onCancelEdit}
-              />
-            ) : (
-              <>
-                <dl className="budget-mobile-card__amounts">
-                  <div>
-                    <dt>תקציב החודש</dt>
-                    <dd><BudgetMoneyAmount value={row.planned} /></dd>
-                  </div>
-                  <div>
-                    <dt>הוצאה בפועל</dt>
-                    <dd className="budget-actual-amount"><BudgetMoneyAmount value={row.actual} /></dd>
-                  </div>
-                  <div>
-                    <dt>{row.isDeficit ? 'חריגה' : 'נותר'}</dt>
-                    <dd><RemainingAmount row={row} compact /></dd>
-                  </div>
-                </dl>
-                <BudgetProgress row={row} />
-                <div className="budget-mobile-card__footer">
-                  <BudgetDetailsToggle row={row} view="mobile" expanded={expanded} onToggle={onToggleDetails} />
-                  <BudgetActions
-                    row={row}
-                    disabled={editPending}
-                    onEdit={onStartEdit}
-                    onDelete={onRequestDelete}
-                    onResolveDeficit={onResolveDeficit}
-                    canResolveDeficit={canResolveDeficit}
-                  />
-                </div>
-                {expanded && <BudgetComposition row={row} view="mobile" />}
-              </>
-            )}
-          </article>
-        );
-      })}
+      {rows.map(row => (
+        <article key={row.id} className={`budget-mobile-card budget-mobile-card--${row.tone}`} role="listitem">
+          <header className="budget-mobile-card__header">
+            {identity(row, 'mobile')}
+            {toggle(row, 'mobile')}
+          </header>
+          {editingId !== row.id && <>
+            <dl className="budget-mobile-card__amounts">
+              <div><dt>הוקצה</dt><dd><BudgetMoneyAmount value={row.planned} /></dd></div>
+              <div><dt>הוצאה בפועל</dt><dd><BudgetMoneyAmount value={row.actual} /></dd></div>
+              <div><dt>{row.isDeficit ? 'חריגה' : 'נותר'}</dt><dd><RemainingAmount row={row} /></dd></div>
+            </dl>
+            <BudgetProgress row={row} />
+          </>}
+          {details(row, 'mobile')}
+        </article>
+      ))}
     </div>
-  </section>
-);
+  </>;
+};
 
 export default BudgetList;

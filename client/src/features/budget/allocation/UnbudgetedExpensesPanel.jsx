@@ -1,15 +1,15 @@
-import { AlertTriangle } from 'lucide-react';
-import { GlassCard, PrimaryButton, SecondaryButton } from '../../../components/ui/index';
+import { AlertTriangle, Shapes } from 'lucide-react';
+import { PrimaryButton, SecondaryButton } from '../../../components/ui/index';
 import BudgetMoneyAmount from '../presentation/BudgetMoneyAmount';
 
 const UnbudgetedExpensesPanel = ({
   categories, total, canAllocate, onAllocate, onReviewTransactions,
 }) => (
-  <GlassCard className="budget-unbudgeted-panel" padding="18px" id="budget-unbudgeted" tabIndex={-1} aria-label="הוצאות מחוץ לתקציב">
+  <section className="budget-unbudgeted-panel" id="budget-unbudgeted" tabIndex={-1} aria-label="הוצאות מחוץ לתקציב">
     <div className="budget-unbudgeted-panel__heading">
       <div>
         <h2><AlertTriangle size={19} aria-hidden="true" /> הוצאות מחוץ לתקציב</h2>
-        <p>ההוצאות הבאות אינן משויכות לתקציב קטגוריה פעיל. יש להקצות להן תקציב או לבדוק את התנועות.</p>
+        <p className="u-sr-only">ההוצאות הבאות אינן משויכות לתקציב קטגוריה פעיל. יש להקצות להן תקציב או לבדוק את התנועות.</p>
       </div>
       <div className="budget-unbudgeted-panel__total" aria-label="סך הוצאות מחוץ לתקציב">
         <span>סך הכול</span>
@@ -22,7 +22,7 @@ const UnbudgetedExpensesPanel = ({
       aria-label="פירוט הוצאות מחוץ לתקציב"
       data-responsive-layout="table-to-stacked-rows"
     >
-      <div className="budget-unbudgeted-panel__table-head" role="row">
+      <div className="budget-unbudgeted-panel__table-head u-sr-only" role="row">
         <span role="columnheader">קטגוריה</span>
         <span role="columnheader">סכום בפועל</span>
         <span role="columnheader">מצב</span>
@@ -41,8 +41,8 @@ const UnbudgetedExpensesPanel = ({
               key={item.category_id ?? 'uncategorized'}
             >
               <div className="budget-unbudgeted-panel__category" role="cell">
-                {item.categories?.icon && <span aria-hidden="true">{item.categories.icon}</span>}
-                <span className="budget-unbudgeted-panel__category-name">{categoryName}</span>
+                <span className="budget-category__icon" aria-hidden="true">{item.categories?.icon || <Shapes size={18} />}</span>
+                <span className="budget-category__name">{categoryName}</span>
               </div>
               <div className="budget-unbudgeted-panel__amount" role="cell">
                 <span className="budget-unbudgeted-panel__mobile-label">סכום בפועל</span>
@@ -69,7 +69,7 @@ const UnbudgetedExpensesPanel = ({
         })}
       </div>
     </div>
-  </GlassCard>
+  </section>
 );
 
 export { UnbudgetedExpensesPanel };

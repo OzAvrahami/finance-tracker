@@ -22,8 +22,8 @@ const InsightList = ({ rows, emptyText, tone, remaining }) => (
 );
 
 const BudgetInsights = ({ insights }) => (
-  <section className="budget-insights" aria-labelledby="budget-insights-title">
-    <h2 id="budget-insights-title">תמונת מצב לפי קטגוריות</h2>
+  <details className="monthly-extras budget-insights">
+    <summary>תמונת מצב לפי קטגוריות</summary>
     <div className="budget-insights__grid">
       <GlassCard className="budget-insight-card budget-insight-card--negative" padding="16px">
         <h3><AlertTriangle size={17} aria-hidden="true" /> החריגות הגבוהות</h3>
@@ -43,7 +43,7 @@ const BudgetInsights = ({ insights }) => (
         />
       </GlassCard>
     </div>
-  </section>
+  </details>
 );
 
 export { BudgetInsights };

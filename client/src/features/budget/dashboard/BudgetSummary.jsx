@@ -1,7 +1,8 @@
-import { TechnicalValue, Skeleton, GlassCard, IconButton, SecondaryButton } from '../../../components/ui/index';
+import { useEffect, useRef, useState } from 'react';
+import { TechnicalValue, Skeleton, GlassCard, IconButton } from '../../../components/ui/index';
 import BudgetMoneyAmount from '../presentation/BudgetMoneyAmount';
-import { ArrowLeftRight, CalendarRange, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { formatBudgetMonth, shiftBudgetMonth } from '../presentation/budgetMonth';
+import { ArrowLeftRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Copy, Ellipsis, Plus, RefreshCw, Settings2 } from 'lucide-react';
+import { currentCalendarMonth, formatBudgetMonth, shiftBudgetMonth } from '../presentation/budgetMonth';
 import { compareMoney } from '../../../utils/money';
 
 const UnavailableValue = () => (
@@ -50,63 +51,79 @@ const BudgetSummary = ({
   onOpenCopy,
   onOpenAdd,
   onOpenFunding,
+  onOpenExtras,
   onOpenReallocation,
   canReallocate,
-  attention,
-}) => (
-  <>
-    <GlassCard className="budget-toolbar-card" padding="16px">
-      <div className="budget-toolbar" aria-label="כלי תקציב חודשי">
-        <div className="budget-month-control" aria-label="בחירת חודש תקציב">
-          <IconButton
-            type="button"
-            className="budget-month-control__arrow"
-            aria-label="חודש קודם"
-            onClick={() => onMonthChange(shiftBudgetMonth(selectedMonth, -1))}
-          >
-            <ChevronRight size={17} aria-hidden="true" />
+  onRefresh,
+}) => {
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  const toggle = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = event => {
+      if (!menu.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
+
+  const run = action => () => {
+    setOpen(false);
+    toggle.current?.focus();
+    action();
+  };
+
+  return <>
+    <div className="budget-toolbar-card monthly-toolbar" aria-label="כלי תקציב חודשי">
+      <div className="monthly-date">
+        <div className="monthly-switch" role="group" aria-label="בחירת חודש תקציב">
+          <IconButton type="button" aria-label="חודש קודם" onClick={() => onMonthChange(shiftBudgetMonth(selectedMonth, -1))}>
+            <ChevronRight size={18} />
           </IconButton>
-          <label className="budget-month-control__picker">
-            <span>{formatBudgetMonth(selectedMonth)}</span>
-            <input
-              type="month"
-              value={selectedMonth}
-              aria-label="חודש התקציב"
-              onChange={(event) => onMonthChange(event.target.value)}
-            />
+          <label>
+            <CalendarDays size={17} />
+            {formatBudgetMonth(selectedMonth)}
+            <ChevronDown size={16} />
+            <input type="month" value={selectedMonth} aria-label="חודש התקציב"
+              onChange={event => onMonthChange(event.target.value)} />
           </label>
-          <IconButton
-            type="button"
-            className="budget-month-control__arrow"
-            aria-label="חודש הבא"
-            onClick={() => onMonthChange(shiftBudgetMonth(selectedMonth, 1))}
-          >
-            <ChevronLeft size={17} aria-hidden="true" />
+          <IconButton type="button" aria-label="חודש הבא" onClick={() => onMonthChange(shiftBudgetMonth(selectedMonth, 1))}>
+            <ChevronLeft size={18} />
           </IconButton>
         </div>
-
-        <span className="budget-toolbar__spacer" />
-
-        <SecondaryButton type="button" className="budget-toolbar__action" onClick={() => onOpenFunding()}>
-          <Plus size={16} aria-hidden="true" />
-          הוספת כסף זמין
-        </SecondaryButton>
-        {canReallocate && (
-          <SecondaryButton type="button" className="budget-toolbar__action" onClick={onOpenReallocation}>
-            <ArrowLeftRight size={16} aria-hidden="true" />
-            העברת תקציב
-          </SecondaryButton>
+        {selectedMonth !== currentCalendarMonth() && (
+          <button className="monthly-today" type="button" onClick={() => onMonthChange(currentCalendarMonth())}>החודש</button>
         )}
-        <SecondaryButton type="button" className="budget-toolbar__action" onClick={onOpenCopy}>
-          <CalendarRange size={16} aria-hidden="true" />
-          העתקת התקציב לחודש אחר
-        </SecondaryButton>
-        <SecondaryButton type="button" className="budget-toolbar__action" onClick={onOpenAdd}>
-          <Plus size={16} aria-hidden="true" />
-          הוספת קטגוריה
-        </SecondaryButton>
       </div>
-    </GlassCard>
+      <div className="monthly-tools">
+        <div ref={menu} className="monthly-more" onKeyDown={event => {
+          if (event.key === 'Escape' && open) {
+            setOpen(false);
+            toggle.current.focus();
+          }
+        }}>
+          <button ref={toggle} type="button" className="monthly-btn" aria-label="פעולות נוספות"
+            aria-expanded={open} aria-controls="budget-more-tools" onClick={() => setOpen(!open)}>
+            <Ellipsis size={20} /><span>פעולות נוספות</span><ChevronDown size={15} />
+          </button>
+          <div className="monthly-popover" id="budget-more-tools" hidden={!open}>
+            <button type="button" onClick={run(onOpenFunding)}><Plus />הוספת כסף זמין</button>
+            {canReallocate && <button type="button" onClick={run(onOpenReallocation)}><ArrowLeftRight />העברת תקציב</button>}
+            <button type="button" onClick={run(onOpenCopy)}><Copy />העתקת התקציב לחודש אחר</button>
+            {!unavailable && <button type="button" onClick={run(onOpenExtras)}><Settings2 />תחזית וניהול מסגרת התקציב</button>}
+            {overview && <button type="button" onClick={run(onRefresh)}><RefreshCw />רענון נתוני החודש</button>}
+          </div>
+        </div>
+        <button type="button" className="monthly-btn monthly-add" onClick={onOpenAdd} aria-label="הוספת קטגוריה">
+          <Plus size={19} /><span>הוספת קטגוריה</span>
+        </button>
+      </div>
+    </div>
 
     {overview || <GlassCard className="budget-overview" padding="20px">
       <div className="budget-summary-grid" aria-label={`סיכום תקציב ${formatBudgetMonth(selectedMonth)}`}>
@@ -178,8 +195,7 @@ const BudgetSummary = ({
       </div>
     </GlassCard>}
 
-    {attention}
-  </>
-);
+  </>;
+};
 
 export default BudgetSummary;
