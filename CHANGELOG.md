@@ -16,8 +16,6 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
-- Household inventory in Shopping tracks shared product balances, manual counts, confirmed purchases and late receipt corrections ([#109](https://github.com/OzAvrahami/finance-tracker/issues/109)).
-
 - Classified bank-account credits through the existing single/Bulk API: migration 057 supports verified ordinary income and separate ILS refund credits. Refunds retain positive source evidence and post as explicitly marked contra-expenses, preserving net cash without inflating income or requiring a debit link. Preserve replay/conflict, historical reservations, review guards and legacy evidence fingerprints. Update refund display and coordinated producer release guidance. Local verification only; production migration, deployment and owner acceptance pending.
 
 - Bank account payment sources: add `bank_account` (חשבון בנק) in the existing payment-source settings, with bank/issuer, last four digits, owner and active status. Forward migration 055 extends the method constraint without changing existing source IDs or historical transactions. CSV bank-account observations remain held with `bank_event_semantics_required`; migration 056 below permits ordinary external expenses through existing reconciliation. No bank synchronization is enabled. Requires migration 054 and its unified backend. See [implementation and release prerequisites](docs/history/BANK_ACCOUNT_PAYMENT_SOURCES.md). Owner acceptance pending.
@@ -43,6 +41,20 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - #90: Replace the Wallet Amount App Intent boundary with directly mapped String and strict, explicit ILS parsing. Unsupported formats produce bounded local structural diagnostics without retaining monetary text. Remove temporary probes; preserve local-first capture and disabled-ingestion holds. Owner configuration mapping is confirmed; permanent-action synthetic and real Wallet runtime verification remain pending.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
+
+## [4.3.0] - Household Inventory
+
+Prepared on 2026-12-26. The owner accepted Household Inventory in local testing.
+
+### Added
+
+- Household inventory in Shopping tracks shared product balances, manual counts, confirmed purchases and late receipt corrections ([#109](https://github.com/OzAvrahami/finance-tracker/issues/109)).
+- Enable tracking by list type in Shopping settings. Products shared across lists have one balance. Search and filter by category, list type or stock status.
+- Review unmatched receipt lines and correct closed manual purchases without changing linked expenses. Later counts take precedence over earlier purchases.
+
+The backend requires [migration 066](server/migrations/066_household_inventory.sql) after Shopping migration 065. Tracking starts disabled for every list type.
+
+[Minor release notes](docs/history/RELEASE_4_3_0.md)
 
 ## [4.2.0] - Prepared (unpublished)
 

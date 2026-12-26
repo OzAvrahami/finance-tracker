@@ -8,9 +8,11 @@ SwiftUI FlowLink companion in the same repository.
 **Start with the [documentation index](docs/README.md)** for setup, architecture,
 database guidance, operator instructions and historical evidence.
 
-[v4.1.1 is the latest published release](https://github.com/OzAvrahami/finance-tracker/releases/tag/v4.1.1). It corrects false installment reviews for standalone bank movements.
+[Finance Tracker v4.3.0](docs/history/RELEASE_4_3_0.md) adds Household Inventory to Shopping. It tracks shared stock, manual counts and confirmed purchases. Late receipts correct quantities while preserving newer counts and linked expenses.
 
-[v4.2.0 is prepared locally and unpublished](docs/history/RELEASE_4_2_0.md). It redesigns Monthly Budget with separate actual and projected balances, searchable categories and responsive Hebrew RTL layouts.
+After [migration 066](server/migrations/066_household_inventory.sql), enable **ניהול מלאי** for a list type in Shopping settings and open **מלאי ביתי** in Shopping. See the [Inventory guide](server/modules/inventory/README.md) for details.
+
+The [v4.2.0 release notes](docs/history/RELEASE_4_2_0.md) cover the Monthly Budget redesign.
 
 The application is privately controlled and does not provide multi-user tenant isolation.
 The [v2.0.0 preparation record](docs/history/RELEASE_2_0_0.md) documents the Shopping
