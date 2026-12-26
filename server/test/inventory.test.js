@@ -417,3 +417,164 @@ test('backdating compares each product with its own count and preserves post-che
   });
   assert.deepEqual(commits[0].changes.map(change => [change.id, change.quantity]), [['1', '1'], ['3', '5']]);
 });
+
+const additionKey = 'aaaaaaaa-1111-4111-8111-111111111111';
+const addition = { quantity: '0.250', stock_unit: 'bottle', revision: 2 };
+const additionResult = { id: '1', quantity: '4.25', stock_unit: 'bottle', revision: 3 };
+
+test('stock addition validates the current snapshot and sends a canonical positive delta', async () => {
+  const state = structuredClone({ ...facts, token: 'snapshot' });
+  const calls = [];
+  const repo = {
+    additionState: async () => state,
+    add: async (...args) => { calls.push(args); return additionResult; },
+  };
+  const service = createInventoryService({ repo, catalogView, requireRule });
+  const submit = (fields = {}) => service.add('1', { ...addition, ...fields }, 'actor', additionKey);
+  for (const quantity of ['0', '0.000', -1, '0.0001', '1e3', 'x', '1000000000000', null]) {
+    await assert.rejects(submit({ quantity }), { name: 'ZodError' });
+  }
+  await assert.rejects(submit({ actor: 'forged' }), { name: 'ZodError' });
+  await assert.rejects(submit({ revision: 3 }), { code: 'shopping_revision_stale' });
+  await assert.rejects(submit({ stock_unit: 'kg' }), { code: 'shopping_revision_stale' });
+  state.listTypes[0].manage_inventory = false;
+  await assert.rejects(submit(), { code: 'shopping_product_missing' });
+  state.listTypes[0].manage_inventory = true;
+  state.products[0].stock_quantity = null;
+  await assert.rejects(submit(), { code: 'inventory_count_required' });
+  state.products[0].stock_quantity = '999999999999.999';
+  await assert.rejects(submit({ quantity: '0.001' }), { code: 'inventory_quantity_range' });
+  assert.deepEqual(calls, []);
+  state.products[0].stock_quantity = '4';
+  assert.deepEqual(await submit(), additionResult);
+  assert.deepEqual(calls, [['actor', additionKey, {
+    product_id: '1', quantity: '0.25', stock_unit: 'bottle', revision: 2,
+  }, 'snapshot']]);
+  repo.add = async () => ({ ...additionResult, quantity: '0.25' });
+  await assert.rejects(submit(), { code: 'shopping_commit_result_invalid' });
+});
+
+test('addition HTTP authenticates before replay and recovers an uncertain commit without a second write', async t => {
+  const calls = [];
+  let replay;
+  const { url, owner } = await inventoryHttp(t, async (name, args) => {
+    calls.push([name, args]);
+    if (name === 'shopping_inventory_addition_state') {
+      return { data: replay ? { replay } : { ...facts, token: 'snapshot' } };
+    }
+    replay = { intent: args.p_intent, result: additionResult };
+    throw new Error('response lost after commit');
+  });
+  const submit = (body = addition, key = additionKey, actor = 'owner', id = '1') =>
+    fetch(url + '/products/' + id + '/additions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(actor && { authorization: 'Bearer ' + actor }),
+        ...(key && { 'Idempotency-Key': key }),
+      },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await submit(addition, additionKey, null)).status, 401);
+  assert.equal((await submit(addition, additionKey, 'other')).status, 403);
+  assert.equal((await submit(addition, null)).status, 428);
+  assert.equal((await submit(addition, 'bad-key')).status, 400);
+  assert.equal((await submit({ ...addition, product_id: '2' })).status, 400);
+  assert.deepEqual(calls, []);
+  const uncertain = await submit();
+  assert.equal(uncertain.status, 503);
+  assert.equal((await uncertain.json()).code, 'shopping_commit_unknown');
+  assert.deepEqual(calls[1], ['shopping_inventory_add', {
+    p_actor: owner, p_key: additionKey, p_token: 'snapshot',
+    p_intent: { product_id: '1', quantity: '0.25', stock_unit: 'bottle', revision: 2 },
+  }]);
+  const recovered = await submit({ ...addition, quantity: 0.25 }, additionKey.toUpperCase());
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(await recovered.json(), additionResult);
+  for (const changed of [{ quantity: '1' }, { revision: 3 }, { stock_unit: 'kg' }]) {
+    const response = await submit({ ...addition, ...changed });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, 'shopping_key_conflict');
+  }
+  assert.equal((await submit(addition, additionKey, 'owner', '2')).status, 409);
+  assert.equal((await submit(addition, additionKey, 'other')).status, 403);
+  assert.equal(calls.filter(([name]) => name === 'shopping_inventory_add').length, 1);
+  for (const [name, args] of calls) {
+    if (name === 'shopping_inventory_addition_state') assert.deepEqual(args, { p_actor: owner, p_key: additionKey });
+  }
+});
+
+test('one-unit adjustments reject invalid, uncounted, stale and out-of-range changes before writing', async () => {
+  const state = structuredClone({ ...facts, token: 'snapshot' });
+  const row = state.products[0];
+  const writes = [];
+  const repo = {
+    additionState: async () => state,
+    add: async (...args) => {
+      writes.push(args);
+      return { id: '1', stock_unit: 'bottle', quantity: '1.125', revision: 3 };
+    },
+  };
+  const service = createInventoryService({ repo, catalogView, requireRule });
+  const submit = (fields = {}) => service.adjust('1', {
+    delta: -1, stock_unit: 'bottle', revision: 2, ...fields,
+  }, 'actor', additionKey);
+  for (const delta of [0, -2, 2, 0.5, -0.5, '1', null]) {
+    await assert.rejects(submit({ delta }), { name: 'ZodError' });
+  }
+  await assert.rejects(submit({ quantity: '1' }), { name: 'ZodError' });
+  await assert.rejects(submit({ revision: 1 }), { code: 'shopping_revision_stale' });
+  await assert.rejects(submit({ stock_unit: 'kg' }), { code: 'shopping_revision_stale' });
+  row.stock_quantity = null;
+  for (const delta of [-1, 1]) await assert.rejects(submit({ delta }), { code: 'inventory_count_required' });
+  for (const balance of ['0', '0.999']) {
+    row.stock_quantity = balance;
+    await assert.rejects(submit(), { code: 'inventory_quantity_range' });
+  }
+  row.stock_quantity = '999999999999';
+  await assert.rejects(submit({ delta: 1 }), { code: 'inventory_quantity_range' });
+  state.listTypes[0].manage_inventory = false;
+  await assert.rejects(submit(), { code: 'shopping_product_missing' });
+  assert.deepEqual(writes, []);
+
+  state.listTypes[0].manage_inventory = true;
+  row.stock_quantity = '0.125';
+  assert.equal((await submit({ delta: 1 })).quantity, '1.125');
+  assert.deepEqual(writes, [['actor', additionKey, {
+    product_id: '1', stock_unit: 'bottle', revision: 2, quantity: '1',
+  }, 'snapshot']]);
+});
+
+test('a decrement uses the authenticated replay ledger and cannot be retried in the opposite direction', async t => {
+  const result = { id: '1', quantity: '3', stock_unit: 'bottle', revision: 3 };
+  let replay;
+  const writes = [];
+  const { url, owner } = await inventoryHttp(t, async (name, args) => {
+    if (name === 'shopping_inventory_addition_state') {
+      return { data: replay ? { replay } : { ...facts, token: 'snapshot' } };
+    }
+    writes.push([name, args]);
+    replay = { intent: args.p_intent, result };
+    throw new Error('reply lost');
+  });
+  const submit = (delta, actor = 'owner', key = additionKey) => fetch(url + '/products/1/adjustments', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + actor, 'content-type': 'application/json',
+      ...(key ? { 'Idempotency-Key': key } : {}) },
+    body: JSON.stringify({ delta, stock_unit: 'bottle', revision: 2 }),
+  });
+  assert.equal((await submit(-1, 'owner', null)).status, 428);
+  assert.equal((await submit(-2)).status, 400);
+  assert.equal((await submit(-1)).status, 503);
+  assert.equal((await submit(-1, 'other')).status, 403);
+  const retry = await submit(-1);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), result);
+  const conflict = await submit(1);
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).code, 'shopping_key_conflict');
+  assert.deepEqual(writes, [['shopping_inventory_add', {
+    p_actor: owner, p_key: additionKey, p_token: 'snapshot',
+    p_intent: { product_id: '1', stock_unit: 'bottle', revision: 2, quantity: '-1' },
+  }]]);
+});

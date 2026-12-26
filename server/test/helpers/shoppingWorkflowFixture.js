@@ -15,6 +15,7 @@ async function createWorkflowFixture({ beforeCheckoutMigration, ...options } = {
     if (beforeCheckoutMigration) beforeCheckoutMigration(base);
     base.sql(fs.readFileSync(path.join(__dirname, '../../migrations/065_shopping_checkout_links.sql'), 'utf8'));
     base.sql(fs.readFileSync(path.join(__dirname, '../../migrations/066_household_inventory.sql'), 'utf8'));
+    base.sql(fs.readFileSync(path.join(__dirname, '../../migrations/078_inventory_stock_additions.sql'), 'utf8'));
     base.sql("SELECT setval(pg_get_serial_sequence('shopping_list_types','id'),(SELECT max(id) FROM shopping_list_types)); SELECT setval(pg_get_serial_sequence('shopping_lists','id'),(SELECT max(id) FROM shopping_lists)); SELECT setval(pg_get_serial_sequence('shopping_list_items','id'),(SELECT max(id) FROM shopping_list_items));");
     // The minimal full_schema fixture lacks the hosted default privileges on
     // unrelated finance reference tables. Only these authenticated read helpers

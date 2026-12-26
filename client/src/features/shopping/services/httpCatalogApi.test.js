@@ -40,3 +40,16 @@ describe('isolated authenticated administration adapter',()=>{
   const {transport,api}=setup();transport.request.mockResolvedValue({data:[],headers:{}});await expect(api.read()).rejects.toMatchObject({code:'shopping_network_unknown'});
  });
 });
+
+it('accepts the normal loopback development app only with the hierarchy marker and pinned local API', async () => {
+  const transport = { defaults: { baseURL: 'http://127.0.0.1:5050/api' }, request: vi.fn().mockResolvedValue(response()) };
+  const options = { transport, mode: 'application', location };
+  const catalog = createHttpCatalogApi(options);
+  await expect(catalog.read()).rejects.toMatchObject({ code: 'shopping_network_unknown' });
+  expect(() => createHttpCatalogApi({ ...options, mode: 'production' })).toThrow();
+  expect(() => createHttpCatalogApi({ ...options, location: { hostname: 'example.org', origin: 'https://example.org' } })).toThrow();
+  for (const url of ['http://localhost:5000/api', 'https://example.org/api']) {
+    transport.defaults.baseURL = url;
+    expect(() => createHttpCatalogApi(options)).toThrow();
+  }
+});

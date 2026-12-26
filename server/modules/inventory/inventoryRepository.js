@@ -15,6 +15,10 @@ function createInventoryRepository(supabase, repositoryError) {
     // The outer Shopping command retains its established HTTP result and error mapping.
     confirm: (command, plan) => supabase.rpc('shopping_inventory_confirm', { ...command, p_inventory: plan }),
     state: (list) => rpc('shopping_inventory_state', { p_list: list }),
+    additionState: (actor, key) =>
+      rpc('shopping_inventory_addition_state', { p_actor: actor, p_key: key }),
+    add: (actor, key, intent, token) =>
+      rpc('shopping_inventory_add', { p_actor: actor, p_key: key, p_intent: intent, p_token: token }, true),
     commit: (operation, id, token, plan) =>
       rpc(
         'shopping_inventory_commit',

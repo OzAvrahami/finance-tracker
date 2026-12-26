@@ -54,6 +54,30 @@ After a stale revision or an interrupted submission, read the row again. Review 
 
 `PUT /list-types/1` accepts `{"enabled":true,"revision":"3"}` and returns 204. Read the type's revision from the existing `GET /api/settings/shopping/list-types` endpoint. Disabling coverage hides products that have no other enabled branch. Saved counts survive changes to branch coverage.
 
+## Manual stock additions and one-unit adjustments
+
+`POST /products/42/additions` adds to a known balance. Send a new UUID in the `Idempotency-Key` header for each intentional addition. Use the current row's stock unit and revision. The quantity is a positive increment with up to 12 integral and three fractional digits.
+
+```json
+{"quantity":"3","stock_unit":"unit","revision":4}
+```
+
+With five units on hand, this request returns HTTP 200 and the saved result below. The same quantity sent to the absolute count endpoint would set the balance to three.
+
+```json
+{"id":"42","quantity":"8","stock_unit":"unit","revision":5}
+```
+
+`POST /products/42/adjustments` moves the balance by exactly one stock unit. Send a numeric `delta` of `1` or `-1` with the same revision, unit and idempotency rules. The result has the same shape as an addition. For example, this request reduces eight units to seven.
+
+```json
+{"delta":-1,"stock_unit":"unit","revision":5}
+```
+
+The server rejects a decrement below zero with HTTP 400 (`inventory_quantity_range`). An unset balance requires an explicit first count, which can be zero. Both operations leave the last manual count timestamp intact so later receipt corrections still use the original count boundary. Neither creates a list, purchase, receipt or financial transaction.
+
+After an uncertain response, retry the identical command with the same key and authenticated account. An exact retry returns the original result even after subsequent changes. Read the current balance again before another entry. A reused key with a different product, quantity, revision or unit returns HTTP 409 (`shopping_key_conflict`). A stale revision or unit also returns 409. Reload and review the new amount before issuing a different command.
+
 ## Purchase evidence
 
 Only confirmed manual checkout and reviewed receipt approval submit initial stock evidence. Both use the existing Shopping writer and the Inventory plan in one PostgreSQL transaction. The original confirmed purchase, balance changes and the Inventory application record commit or roll back together. A checkout following a confirmed receipt reuses that purchase. List creation, checkbox changes, uploads and drafts have no stock effect.
@@ -98,13 +122,16 @@ Failures use the Shopping JSON error contract, for example `{"code":"shopping_re
 
 | HTTP | Meaning and client action |
 | --- | --- |
-| 400 | Malformed ID, invalid quantity, unit, filter or payload. Correct the input. |
+| 400 | Malformed ID, invalid quantity, key, unit, filter or payload. For `inventory_count_required`, record an opening count first. |
 | 401 / 403 | Missing/invalid session or authenticated caller outside the authorized household. |
 | 404 | Unknown purchase, list type or product outside Inventory coverage. |
 | 409 | Stale revision or stock unit, conflicting receipt evidence, duplicate identity, or a target other than a closed manual purchase. Read the product or purchase before retrying. |
 | 413 / 426 | Request exceeds the Shopping body limit or requires the current Shopping contract header. |
+| 428 | A stock addition or adjustment requires an `Idempotency-Key` header. |
 | 503 | Maintenance, temporary database contention or uncertain commit outcome. Read the affected record, then retry the identical purchase operation if needed. |
 
 ## Persistence
 
 Apply `server/migrations/066_household_inventory.sql` after migration 065. Existing products begin unset, and every list type starts with Manage inventory disabled. The migration adds columns to the three existing Shopping tables. The service-role RPCs persist JavaScript plans. They serialize Inventory writers and validate the Shopping snapshot or Inventory token under lock. Database uniqueness protects reviewed receipt identities and image hashes. Public browser roles have no execute grant on the Inventory RPCs.
+
+Manual additions and adjustments require [migration 078](../../migrations/078_inventory_stock_additions.sql) after 066. The service checks current catalog coverage. The database serializes stock changes with Inventory writers, verifies the snapshot, unit and revision, then saves the change and the actor's replay record in one transaction. Only the service role can invoke the addition RPCs. The local integration suite covers concurrent delivery, rollback, replay after a newer count and late receipt reconciliation.

@@ -353,6 +353,7 @@ test(
       await count('300009', '0');
       for (const [width, quantity] of [
         [1440, '5'],
+        [320, '999999999999.999'],
         [390, '0'],
       ]) {
         await page.setViewportSize({ width, height: 900 });
@@ -388,10 +389,31 @@ test(
         await page.reload();
         await row.waitFor();
         assert.equal((await product('300005')).quantity, quantity);
+        const stepper = row.locator('.inventory-stepper');
+        await stepper.waitFor();
+        assert.equal(await stepper.locator('bdi').textContent(), quantity);
+        const [minus, number, plus, name, edit] = await Promise.all([
+          stepper.getByRole('button', { name: /הפחתת יחידה אחת/ }).boundingBox(),
+          stepper.locator('bdi').boundingBox(),
+          stepper.getByRole('button', { name: /הוספת יחידה אחת/ }).boundingBox(),
+          row.locator('th').boundingBox(),
+          row.getByRole('button', { name: 'עדכון כמות' }).boundingBox(),
+        ]);
+        assert(minus.x + minus.width <= number.x && number.x + number.width <= plus.x);
+        assert(minus.x >= 0 && plus.x + plus.width <= width);
+        assert(edit.x + edit.width <= minus.x || edit.y >= minus.y + minus.height);
+        assert(await stepper.locator('bdi').evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth;
+        }));
+        if (width <= 390) {
+          assert(name.y + name.height <= minus.y);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
         if (width === 390) {
           await row.getByText(/אזל מהמלאי/).waitFor();
           assert.equal(await row.evaluate((el) => getComputedStyle(el).display), 'grid');
-          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         }
       }
     } finally {
@@ -539,4 +561,232 @@ test('an older Israeli receipt reverses the checkout once and pending resolution
   assert.deepEqual(resolved.applied, { [id]: '4', [other]: '1' });
   assert.deepEqual(resolved.pending, []);
   assert.equal(resolved.started_at, saved.started_at);
+});
+
+function addStock(id, body, key, user = 0) {
+  return http('POST', '/inventory/products/' + id + '/additions', body, {
+    user, headers: { 'Idempotency-Key': key },
+  });
+}
+
+test('manual additions require a known balance, serialize races and replay the original result per actor', async () => {
+  const id = '300010';
+  f.sql("INSERT INTO shopping_catalog_items(id,name,category_id,default_unit) VALUES(300010,'Stock addition',40002,'unit')");
+  for (const role of ['anon', 'authenticated']) {
+    for (const fn of ['shopping_inventory_addition_state(uuid,uuid)', 'shopping_inventory_add(uuid,uuid,jsonb,text)']) {
+      assert.equal(f.sql("SELECT has_function_privilege('" + role + "','public." + fn + "','EXECUTE')"), 'f');
+    }
+  }
+  const key = randomUUID();
+  const body = { quantity: '0.125', stock_unit: 'unit', revision: 0 };
+  const submit = (fields = {}, user = 0) => addStock(id, { ...body, ...fields }, key, user);
+  assert.equal((await submit({}, null)).status, 401);
+  assert.equal((await submit({}, 2)).status, 403);
+  const unset = await submit();
+  assert.equal(unset.status, 400);
+  assert.equal(unset.data.code, 'inventory_count_required');
+  assert.equal((await product(id)).quantity, null);
+  await count(id, '0');
+  const counted = await product(id);
+  body.revision = counted.revision;
+  assert.equal((await submit({ stock_unit: 'kg' })).status, 409);
+  assert.equal((await submit({ revision: 0 })).status, 409);
+  const copies = await Promise.all([submit(), submit()]);
+  for (const copy of copies) {
+    assert.equal(copy.status, 200, JSON.stringify(copy));
+    assert.deepEqual(copy.data, { id, stock_unit: 'unit', quantity: '0.125', revision: counted.revision + 1 });
+  }
+  const added = await product(id);
+  assert.equal(added.quantity, '0.125');
+  assert.equal(added.last_manual_count_at, counted.last_manual_count_at);
+  assert.equal((await submit({ quantity: '1' })).data.code, 'shopping_key_conflict');
+  assert.equal((await submit({}, 1)).data.code, 'shopping_revision_stale');
+  const next = { ...body, revision: added.revision };
+  const distinct = await Promise.all([addStock(id, next, randomUUID()), addStock(id, next, randomUUID())]);
+  assert.deepEqual(distinct.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await product(id)).quantity, '0.25');
+  await count(id, '9');
+  const corrected = await product(id);
+  assert.deepEqual((await submit()).data, copies[0].data);
+  assert.deepEqual(await product(id), corrected);
+  assert.equal(f.sql("SELECT count(*) FROM shopping_private.inventory_additions WHERE request_key='" + key + "'"), '1');
+});
+
+test('two authorized users can reuse one addition key at successive revisions without moving the count cutoff', async () => {
+  const id = '300013', key = randomUUID();
+  const type = (await ok('GET', '/list-types')).find(t => String(t.id) === '1');
+  if (!type.manage_inventory) {
+    await ok('PUT', '/inventory/list-types/1', { enabled: true, revision: String(type.revision) });
+  }
+  f.sql("INSERT INTO shopping_catalog_items(id,name,category_id,default_unit) VALUES(300013,'Shared addition key',40002,'unit')");
+  await count(id, '5');
+  const counted = await product(id);
+  assert.ok(counted.last_manual_count_at);
+
+  const entries = [
+    {
+      user: 0,
+      body: { quantity: '3', stock_unit: 'unit', revision: counted.revision },
+      result: { id, quantity: '8', stock_unit: 'unit', revision: counted.revision + 1 },
+    },
+    {
+      user: 1,
+      body: { quantity: '2', stock_unit: 'unit', revision: counted.revision + 1 },
+      result: { id, quantity: '10', stock_unit: 'unit', revision: counted.revision + 2 },
+    },
+  ];
+  for (const { user, body, result } of entries) {
+    const response = await addStock(id, body, key, user);
+    assert.equal(response.status, 200, JSON.stringify(response));
+    assert.deepEqual(response.data, result);
+    const current = await product(id);
+    assert.equal(current.quantity, result.quantity);
+    assert.equal(current.revision, result.revision);
+    assert.equal(current.last_manual_count_at, counted.last_manual_count_at);
+  }
+
+  // Each replay returns its own historical balance without changing the shared row.
+  const finalStock = await product(id);
+  for (const { user, body, result } of entries) {
+    const replay = await addStock(id, body, key, user);
+    assert.equal(replay.status, 200, JSON.stringify(replay));
+    assert.deepEqual(replay.data, result);
+    assert.deepEqual(await product(id), finalStock);
+  }
+  assert.equal(
+    f.sql("SELECT count(DISTINCT actor) FROM shopping_private.inventory_additions WHERE request_key='" + key + "'"),
+    '2',
+  );
+});
+
+test('stock change and replay record roll back together and an identical retry can succeed', async () => {
+  const id = '300011', key = randomUUID();
+  f.sql("INSERT INTO shopping_catalog_items(id,name,category_id,default_unit) VALUES(300011,'Stock rollback',40002,'unit')");
+  await count(id, '5');
+  const before = await product(id);
+  const submit = () => addStock(id, { quantity: '3', stock_unit: 'unit', revision: before.revision }, key);
+  f.sql(`CREATE FUNCTION fail_inventory_addition() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'injected-after-stock-update'; END $$;
+    CREATE TRIGGER fail_addition BEFORE INSERT ON shopping_private.inventory_additions
+    FOR EACH ROW EXECUTE FUNCTION fail_inventory_addition();`);
+  try {
+    assert.equal((await submit()).status, 503);
+    assert.deepEqual(await product(id), before);
+    assert.equal(f.sql("SELECT count(*) FROM shopping_private.inventory_additions WHERE request_key='" + key + "'"), '0');
+  } finally {
+    f.sql('DROP TRIGGER fail_addition ON shopping_private.inventory_additions; DROP FUNCTION fail_inventory_addition()');
+  }
+  assert.equal((await submit()).data.quantity, '8');
+  assert.equal((await product(id)).last_manual_count_at, before.last_manual_count_at);
+});
+
+test('an addition leaves the count cutoff intact for later receipt reconciliation', async () => {
+  const id = '300001';
+  await count(id, '5');
+  const counted = await product(id);
+  const list = await createList('Stock addition and receipt');
+  await append(list, id, 2, true);
+  assert.equal((await checkout(list)).status, 200);
+  const path = '/inventory/purchases/' + list;
+  const day = (await ok('GET', path)).purchase_date;
+  const checkoutStock = await product(id);
+  const body = { quantity: '3', stock_unit: 'unit', revision: checkoutStock.revision };
+  const key = randomUUID();
+  const added = await addStock(id, body, key);
+  assert.equal(added.data.quantity, '10');
+  assert.equal((await product(id)).last_manual_count_at, counted.last_manual_count_at);
+  assert.equal((await late(list, '4', randomUUID(), day)).status, 204);
+  const reconciled = await product(id);
+  assert.equal(reconciled.quantity, '12');
+  assert.equal(reconciled.last_manual_count_at, counted.last_manual_count_at);
+  assert.deepEqual((await addStock(id, body, key)).data, added.data);
+  assert.deepEqual(await product(id), reconciled);
+});
+
+test('addition RPC rejects stale snapshots and independently checks the current stock revision and unit', async () => {
+  const id = '300012';
+  f.sql("INSERT INTO shopping_catalog_items(id,name,category_id,default_unit) VALUES(300012,'Stock race',40002,'unit')");
+  await count(id, '5');
+  const actorKey = { p_actor: f.users[0].id, p_key: randomUUID() };
+  const read = async () => {
+    const { data, error } = await f.client.rpc('shopping_inventory_addition_state', actorKey);
+    assert.ifError(error);
+    return data;
+  };
+  const snapshot = await read();
+  const before = await product(id);
+  const intent = { product_id: id, quantity: '3', stock_unit: 'unit', revision: before.revision };
+  const write = (state, fields = {}) => f.client.rpc('shopping_inventory_add', {
+    ...actorKey, p_intent: { ...intent, ...fields }, p_token: state.token,
+  });
+  // A different count changes the snapshot but leaves this product's revision alone.
+  await count('300001', '2');
+  assert.equal((await write(snapshot)).error.message, 'shopping_revision_stale');
+  const current = await read();
+  for (const change of [{ revision: before.revision - 1 }, { stock_unit: 'kg' }]) {
+    assert.equal((await write(current, change)).error.message, 'shopping_revision_stale');
+  }
+  assert.deepEqual(await product(id), before);
+  const saved = await write(current);
+  assert.ifError(saved.error);
+  assert.equal(saved.data.quantity, '8');
+  // Recheck under the lock even when a second writer has already read the old snapshot.
+  assert.deepEqual((await write(current)).data, saved.data);
+  assert.equal((await write(current, { quantity: '4' })).error.message, 'shopping_key_conflict');
+  assert.equal((await product(id)).quantity, '8');
+});
+
+test('one-unit adjustments serialize, reject underflow, replay and preserve the count cutoff', async () => {
+  const id = '300014', path = '/inventory/products/' + id + '/adjustments';
+  const type = (await ok('GET', '/list-types')).find(t => String(t.id) === '1');
+  if (!type.manage_inventory) {
+    await ok('PUT', '/inventory/list-types/1', { enabled: true, revision: String(type.revision) });
+  }
+  f.sql("INSERT INTO shopping_catalog_items(id,name,category_id,default_unit) VALUES(300014,'Stock step',40002,'kg')");
+  const adjust = (row, delta, key) => http('POST', path, {
+    delta, stock_unit: row.stock_unit, revision: row.revision,
+  }, { headers: { 'Idempotency-Key': key } });
+  assert.equal((await adjust(await product(id), 1, randomUUID())).data.code, 'inventory_count_required');
+  await count(id, '1');
+  const counted = await product(id);
+  assert.ok(counted.last_manual_count_at);
+  const key = randomUUID();
+  const replies = await Promise.all([adjust(counted, -1, key), adjust(counted, -1, key)]);
+  for (const reply of replies) {
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.data, { id, stock_unit: 'kg', quantity: '0', revision: counted.revision + 1 });
+  }
+  const empty = await product(id);
+  assert.deepEqual(empty, { ...counted, ...replies[0].data });
+  assert.equal((await adjust(empty, -1, randomUUID())).data.code, 'inventory_quantity_range');
+  assert.equal((await adjust(counted, 1, key)).data.code, 'shopping_key_conflict');
+  assert.equal((await adjust(counted, 1, randomUUID())).data.code, 'shopping_revision_stale');
+  assert.deepEqual(await product(id), empty);
+
+  const plusKey = randomUUID();
+  const plus = await adjust(empty, 1, plusKey);
+  assert.equal(plus.status, 200);
+  assert.deepEqual(plus.data, { id, stock_unit: 'kg', quantity: '1', revision: counted.revision + 2 });
+  const restored = await product(id);
+  assert.deepEqual(restored, { ...counted, ...plus.data });
+  assert.deepEqual((await adjust(counted, -1, key)).data, replies[0].data);
+  assert.deepEqual((await adjust(empty, 1, plusKey)).data, plus.data);
+  assert.deepEqual(await product(id), restored);
+
+  await count(id, '0.999');
+  const fractional = await product(id);
+  assert.equal((await adjust(fractional, -1, randomUUID())).data.code, 'inventory_quantity_range');
+  // The RPC must also reject invalid deltas and underflow when called without the HTTP service.
+  const actorKey = { p_actor: f.users[0].id, p_key: randomUUID() };
+  const snapshot = await f.client.rpc('shopping_inventory_addition_state', actorKey);
+  assert.ifError(snapshot.error);
+  for (const quantity of ['-1', '-0.1', '-2', '0']) {
+    const result = await f.client.rpc('shopping_inventory_add', {
+      ...actorKey, p_token: snapshot.data.token,
+      p_intent: { product_id: id, stock_unit: 'kg', revision: fractional.revision, quantity },
+    });
+    assert.equal(result.error?.message, quantity === '-1' ? 'shopping_revision_stale' : 'shopping_invalid_effect');
+  }
+  assert.equal(f.sql("SELECT count(*) FROM shopping_private.inventory_additions WHERE request_key='" + actorKey.p_key + "'"), '0');
+  assert.deepEqual(await product(id), fractional);
 });

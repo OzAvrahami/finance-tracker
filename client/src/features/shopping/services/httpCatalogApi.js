@@ -3,15 +3,20 @@ import { CatalogError, commandRoute } from './catalogApi';
 
 export function createHttpCatalogApi({ transport = api, enabled = import.meta.env.DEV, location = globalThis.location, mode = 'isolated' } = {}) {
   const base = new URL(transport.defaults.baseURL, location.origin);
-  const production = mode === 'production';
-  if (production ? base.href.replace(/\/$/, '') !== 'https://finance-tracker-production-d34c.up.railway.app/api'
-    : (!enabled || !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) || base.origin !== location.origin || base.pathname !== '/api')) {
+  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  const endpoint = base.href.replace(/\/$/, '');
+  // The normal local app uses the same authenticated hierarchy contract as production.
+  const localApp = mode === 'application' && import.meta.env.DEV && loopback &&
+    ['http://localhost:5050/api', 'http://127.0.0.1:5050/api'].includes(endpoint);
+  const application = mode === 'production' || mode === 'application';
+  if (application ? !localApp && endpoint !== 'https://finance-tracker-production-d34c.up.railway.app/api'
+    : (!enabled || !loopback || base.origin !== location.origin || base.pathname !== '/api')) {
     throw new Error('Shopping HTTP integration requires the isolated same-origin development gateway');
   }
   async function request(path, options = {}) {
     try {
-      const r = await transport.request({ url: path, ...options, headers: { ...options.headers, ...(production ? { 'X-Shopping-Contract':'hierarchy-v1' } : {}) }, preserveAuthDraft: true });
-      if (production ? r.headers['x-shopping-contract'] !== 'hierarchy-v1' : !r.headers['x-shopping-isolated']?.startsWith('shopping102-')) throw new CatalogError('shopping_network_unknown');
+      const r = await transport.request({ url: path, ...options, headers: { ...options.headers, ...(application ? { 'X-Shopping-Contract':'hierarchy-v1' } : {}) }, preserveAuthDraft: true });
+      if (application ? r.headers['x-shopping-contract'] !== 'hierarchy-v1' : !r.headers['x-shopping-isolated']?.startsWith('shopping102-')) throw new CatalogError('shopping_network_unknown');
       return { body: r.data, etag: r.headers.etag, revision: r.headers['x-shopping-catalog-revision'] };
     } catch (error) {
       if (error.name === 'CanceledError' || error.name === 'AbortError') throw error;

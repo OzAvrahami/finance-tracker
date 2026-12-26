@@ -7,14 +7,21 @@ const { planningUnit } = require('../../../shared/shoppingEntryOptions.mjs');
 const { convertQuantity, mappedQuantity, unitCode } = require('../../../shared/shoppingQuantities.mjs');
 
 const id = z.string().regex(/^[1-9]\d{0,18}$/);
-const quantity = z
-  .union([z.number(), z.string()])
-  .transform(String)
-  .pipe(z.string().regex(/^\d{1,12}(?:\.\d{1,3})?$/));
+const quantityText = z.string().regex(/^\d{1,12}(?:\.\d{1,3})?$/);
+const quantity = z.union([z.number(), z.string()]).transform(String).pipe(quantityText);
 const unit = z.string().min(1).max(200);
 const countInput = z
   .object({ quantity, stock_unit: unit, revision: z.number().int().nonnegative() })
   .strict();
+const additionInput = countInput.extend({
+  quantity: quantity.refine(value => /[1-9]/.test(value)),
+  revision: z.number().int().nonnegative().max(2147483646),
+});
+const adjustmentInput = additionInput.omit({ quantity: true }).extend({
+  delta: z.union([z.literal(-1), z.literal(1)]),
+});
+const additionKey = z.string().uuid().toLowerCase();
+const additionResult = countInput.extend({ id, quantity: quantityText });
 const resolution = z
   .object({
     product_id: id,
@@ -325,6 +332,42 @@ function createInventoryService({ repo, catalogView, requireRule }) {
     const plan = prepare(facts);
     if (plan) await repo.commit(op, target, facts.token, plan);
   }
+
+  async function applyDelta(target, input, actor, requestKey, amount) {
+    const key = additionKey.parse(requestKey);
+    const intent = {
+      product_id: target,
+      stock_unit: input.stock_unit,
+      revision: input.revision,
+      quantity: amount === -1000n ? '-1' : display(amount),
+    };
+    const facts = await repo.additionState(actor, key);
+    let result, expected;
+    if (facts?.replay) {
+      // A retry is bound to the original actor and intent, even after subsequent counts.
+      requireRule(isDeepStrictEqual(facts.replay.intent, intent), 'shopping_key_conflict');
+      result = facts.replay.result;
+    } else {
+      requireRule(typeof facts?.token === 'string' && facts.token.length > 0, 'shopping_snapshot_invalid');
+      const product = products(facts).get(target);
+      requireRule(product, 'shopping_product_missing');
+      requireRule(
+        product.revision === input.revision && product.stock_unit === input.stock_unit,
+        'shopping_revision_stale',
+      );
+      requireRule(product.quantity !== null, 'inventory_count_required');
+      expected = display(milli(product.quantity) + amount);
+      result = await repo.add(actor, key, intent, facts.token);
+    }
+    requireRule(
+      additionResult.safeParse(result).success && result.id === target &&
+        result.stock_unit === input.stock_unit && result.revision === input.revision + 1 &&
+        (expected === undefined || result.quantity === expected),
+      'shopping_commit_result_invalid',
+    );
+    return result;
+  }
+
   return {
     eligibleProducts: products,
     confirmedPurchase,
@@ -344,6 +387,14 @@ function createInventoryService({ repo, catalogView, requireRule }) {
         pending: record?.pending ?? [],
         receipt_key: record?.receipt_key ?? null,
       };
+    },
+    async add(target, body, actor, requestKey) {
+      const input = additionInput.parse(body);
+      return applyDelta(target, input, actor, requestKey, milli(input.quantity));
+    },
+    async adjust(target, body, actor, requestKey) {
+      const input = adjustmentInput.parse(body);
+      return applyDelta(target, input, actor, requestKey, BigInt(input.delta) * 1000n);
     },
     count(target, body) {
       const input = countInput.parse(body);

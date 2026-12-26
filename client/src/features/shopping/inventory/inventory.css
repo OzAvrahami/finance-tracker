@@ -1,5 +1,6 @@
 .household-inventory {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 .household-inventory a,
@@ -20,12 +21,56 @@
 .inventory-table th,
 .inventory-table td {
   text-align: start;
-  padding: 0.7rem;
+  padding: 0.5rem 0.7rem;
+  overflow-wrap: anywhere;
   border-block-end: 1px solid var(--border, #cdd8d3);
 }
 .inventory-table thead,
 .inventory-category {
   color: var(--text-secondary, #526560);
+}
+.inventory-stock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+.inventory-stepper {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.inventory-stepper bdi {
+  min-width: 0;
+  padding-inline: 0.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.inventory-unit,
+.inventory-stock small {
+  color: var(--ft-text-muted);
+}
+.inventory-quantity-field .ui-field-control {
+  padding: 2px;
+  gap: 0.25rem;
+}
+.inventory-quantity-field input {
+  text-align: center;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-quantity-field input::-webkit-inner-spin-button,
+.inventory-quantity-field input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.inventory-quantity-field .ui-icon-btn:disabled,
+.inventory-stepper .ui-icon-btn:disabled {
+  opacity: 0.45;
 }
 .inventory-edit,
 .inventory-purchases form,
@@ -60,12 +105,16 @@
   }
   .inventory-table thead {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
-  .inventory-table tr {
+  .inventory-table tbody tr {
     display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: 0.25rem 0.6rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
     padding-block: 0.6rem;
     border-block-end: 1px solid var(--border, #cdd8d3);
   }
@@ -74,19 +123,93 @@
     border: 0;
     padding: 0;
   }
-  .inventory-table th {
-    grid-column: 1;
+  .inventory-table th,
+  .inventory-category,
+  .inventory-row-expanded td {
+    grid-column: 1 / -1;
   }
   .inventory-category {
-    grid-column: 1;
-    grid-row: 2;
     font-size: 0.85rem;
   }
-  .inventory-table td:nth-child(3),
-  .inventory-table td:nth-child(4) {
-    grid-row: 1;
+  .inventory-row-expanded .inventory-stepper bdi {
+    font-size: clamp(0.8125rem, 4vw, 1rem);
   }
   .inventory-table td:last-child {
-    grid-column: 1 / -1;
+    text-align: end;
+  }
+}
+@media (max-width: 359px) {
+  .inventory-table tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stock-entry-open {
+  justify-self: start;
+}
+.stock-entry,
+.stock-entry-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.stock-entry {
+  border: 1px solid var(--ft-border-strong);
+  border-radius: var(--ft-radius-md);
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.stock-entry h2,
+.stock-entry p {
+  margin: 0;
+  font-size: 1rem;
+}
+.stock-entry-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+.stock-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: center;
+}
+.stock-entry fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  justify-content: start;
+}
+.stock-entry legend {
+  padding: 0;
+  font-weight: 600;
+}
+.stock-entry-actions label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.stock-entry output {
+  font-weight: 600;
+}
+.stock-entry ul {
+  margin-block: 0.5rem 0;
+  padding-inline-start: 1.25rem;
+  max-height: 8rem;
+  overflow: auto;
+}
+@media (max-width: 720px) {
+  .stock-entry-open,
+  .stock-entry-form button {
+    width: 100%;
+  }
+  .stock-entry-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

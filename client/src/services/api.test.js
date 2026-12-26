@@ -49,6 +49,8 @@ const {
   getFundedBudgetMonth,
   getTransactions,
   getShoppingCatalogItems,
+  addInventoryStock,
+  adjustInventoryStock,
   removeFundedBudget,
 } = await import('./api');
 
@@ -69,6 +71,26 @@ it('preserves catalog callers and passes cancellation and timeout options for qu
  expect(getMock).toHaveBeenLastCalledWith('/shopping/catalog-items',{params});
  const signal=new AbortController().signal;getShoppingCatalogItems(params,{signal,timeout:8000});
  expect(getMock).toHaveBeenLastCalledWith('/shopping/catalog-items',{params,signal,timeout:8000});
+});
+
+it('posts stock additions with the original idempotency key and keeps the draft on auth errors', async () => {
+  const body = { quantity: '0.125', stock_unit: 'kg', revision: 4 };
+  const key = webcrypto.randomUUID();
+  await addInventoryStock('7', body, key);
+  expect(postMock).toHaveBeenLastCalledWith('/shopping/inventory/products/7/additions', body, {
+    headers: { 'Idempotency-Key': key },
+    preserveAuthDraft: true,
+  });
+});
+
+it('posts a one-unit decrement with the caller’s replay key and stock revision', async () => {
+  const body = { delta: -1, stock_unit: 'kg', revision: 5 };
+  const key = webcrypto.randomUUID();
+  await adjustInventoryStock('7', body, key);
+  expect(postMock).toHaveBeenLastCalledWith('/shopping/inventory/products/7/adjustments', body, {
+    headers: { 'Idempotency-Key': key },
+    preserveAuthDraft: true,
+  });
 });
 
 /** Returns the parsed query params of the most recent GET. */

@@ -9,6 +9,14 @@ export const getPersonalItemProducts = id => api.get(`/shopping/personal-items/$
 export const getInventory = (params, signal) => api.get('/shopping/inventory', { params, signal });
 export const updateInventory = (path, data) => api.put('/shopping/inventory/' + path, data, { preserveAuthDraft: true });
 
+const inventoryChange = (operation) => (id, data, key) =>
+  api.post('/shopping/inventory/products/' + encodeURIComponent(id) + '/' + operation, data, {
+    headers: { 'Idempotency-Key': key },
+    preserveAuthDraft: true,
+  });
+export const addInventoryStock = inventoryChange('additions');
+export const adjustInventoryStock = inventoryChange('adjustments');
+
 const workflowWrite = createWorkflowTransport(api);
 
 // Categories
