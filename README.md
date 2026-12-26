@@ -8,11 +8,11 @@ SwiftUI FlowLink companion in the same repository.
 **Start with the [documentation index](docs/README.md)** for setup, architecture,
 database guidance, operator instructions and historical evidence.
 
-[Finance Tracker v4.3.0](docs/history/RELEASE_4_3_0.md) adds Household Inventory to Shopping. It tracks shared stock, manual counts and confirmed purchases. Late receipts correct quantities while preserving newer counts and linked expenses.
+[Finance Tracker v4.4.0](docs/history/RELEASE_4_4_0.md) adds manual stock entry to Household Inventory. Open **מלאי ביתי** in Shopping and choose **הוספת מלאי ידנית** to find or create a product, preview the new balance and save an addition or a count. Use **−** and **+** on a counted row to adjust stock by one unit.
 
-After [migration 066](server/migrations/066_household_inventory.sql), enable **ניהול מלאי** for a list type in Shopping settings and open **מלאי ביתי** in Shopping. See the [Inventory guide](server/modules/inventory/README.md) for details.
+The backend requires [migration 078](server/migrations/078_inventory_stock_additions.sql) after [migration 066](server/migrations/066_household_inventory.sql). To start tracking products, enable **ניהול מלאי** for a list type in Shopping settings. See the [Inventory guide](server/modules/inventory/README.md) for details.
 
-The [v4.2.0 release notes](docs/history/RELEASE_4_2_0.md) cover the Monthly Budget redesign.
+The [v4.3.0 release notes](docs/history/RELEASE_4_3_0.md) cover shared stock, confirmed purchases and late receipts. The [v4.2.0 release notes](docs/history/RELEASE_4_2_0.md) cover the Monthly Budget redesign.
 
 The application is privately controlled and does not provide multi-user tenant isolation.
 The [v2.0.0 preparation record](docs/history/RELEASE_2_0_0.md) documents the Shopping

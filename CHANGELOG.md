@@ -16,8 +16,6 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
-- [#122](https://github.com/OzAvrahami/finance-tracker/issues/122) adds manual stock entry to Household Inventory. Choose or create a Shopping product, preview an addition or an absolute count, and save consecutive entries. Use the + and − buttons on a counted row to adjust stock by one unit without going below zero. Additions and adjustments preserve the last count time and return the original result on retry. Requires [migration 078](server/migrations/078_inventory_stock_additions.sql).
-
 - Classified bank-account credits through the existing single/Bulk API: migration 057 supports verified ordinary income and separate ILS refund credits. Refunds retain positive source evidence and post as explicitly marked contra-expenses, preserving net cash without inflating income or requiring a debit link. Preserve replay/conflict, historical reservations, review guards and legacy evidence fingerprints. Update refund display and coordinated producer release guidance. Local verification only; production migration, deployment and owner acceptance pending.
 
 - Bank account payment sources: add `bank_account` (חשבון בנק) in the existing payment-source settings, with bank/issuer, last four digits, owner and active status. Forward migration 055 extends the method constraint without changing existing source IDs or historical transactions. CSV bank-account observations remain held with `bank_event_semantics_required`; migration 056 below permits ordinary external expenses through existing reconciliation. No bank synchronization is enabled. Requires migration 054 and its unified backend. See [implementation and release prerequisites](docs/history/BANK_ACCOUNT_PAYMENT_SOURCES.md). Owner acceptance pending.
@@ -43,6 +41,20 @@ This format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - #90: Replace the Wallet Amount App Intent boundary with directly mapped String and strict, explicit ILS parsing. Unsupported formats produce bounded local structural diagnostics without retaining monetary text. Remove temporary probes; preserve local-first capture and disabled-ingestion holds. Owner configuration mapping is confirmed; permanent-action synthetic and real Wallet runtime verification remain pending.
 
 - #90: Make FlowLink configured Wallet capture local-first: resolve saved card metadata locally, persist immutable receipts before credential/network access, and show cached cards during refresh. Add bounded local diagnostics and a non-deliverable synthetic-test marker. Mac native builds and automated tests verified, with hardware-only Data Protection verification explicitly deferred. Keep diagnostics refresh accessible above populated history. Owner synthetic execution verified local persistence before disabled delivery on hardware. Recognize the explicit synthetic-test marker case-insensitively after outer whitespace trimming, preserving strict eligibility and confirmation without rewriting receipt evidence. Owner synthetic cleanup is accepted; real Wallet/locked-device acceptance remains pending.
+
+## [4.4.0] - Manual stock entry
+
+Prepared on 2026-12-26. The owner accepted manual stock entry in local testing.
+
+### Added
+
+- Open **הוספת מלאי ידנית** in Household Inventory to find an eligible Shopping product, create a missing one and record several products in succession ([#122](https://github.com/OzAvrahami/finance-tracker/issues/122)).
+- Preview the new balance before adding stock or recording a count. A first count can be zero. Enter fractions to three decimal places or use the editor buttons to change the draft by one unit.
+- Use **−** and **+** on a counted row to adjust stock by one unit without going below zero. Additions and adjustments preserve the last count time and return the original result on retry.
+
+The backend requires [migration 078](server/migrations/078_inventory_stock_additions.sql) after Household Inventory migration 066.
+
+[Minor release notes](docs/history/RELEASE_4_4_0.md)
 
 ## [4.3.0] - Household Inventory
 
