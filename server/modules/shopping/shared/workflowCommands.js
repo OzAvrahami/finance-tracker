@@ -8,6 +8,7 @@ const { frozenCopy, catalogView } = require('./repository');
 const { validateResult } = require('../lists/listCommands');
 const { planCommercial } = require('../catalog/commercialService');
 const { planReceipt } = require('../receipts/receiptService');
+const { createShoppingInventory } = require('./inventory');
 const { planCheckout } = require('../lists/checkoutService');
 const { listProjection, fields, openList } = require('../lists/listService');
 const { regularSchema, duplicateReviewSchema } = require('../../../services/shoppingHabitsService');
@@ -27,7 +28,7 @@ function checkoutSelection(body) {
   requireRule(typeof body.fingerprint === 'string' && /^[a-f0-9]{32}$/.test(body.fingerprint), 'checkout_selection_invalid');
   return identity(body.transaction_id);
 }
-function createWorkflowCommands({ supabase, authorize }) {
+function createWorkflowCommands({ supabase, authorize, inventory = createShoppingInventory({ supabase, authorize }) }) {
   requireRule(typeof authorize === 'function', 'shopping_authorizer_required');
   async function read(request, operation, id = null, targetId = null, key = null) {
     requireRule(allowed.has(operation), 'shopping_operation_invalid');
@@ -89,7 +90,9 @@ function createWorkflowCommands({ supabase, authorize }) {
       } else if (operation.startsWith('commercial.')) {
         decision = planCommercial(facts, operation.slice(11), body, actor);rpc = 'shopping_commercial_commit';
       } else if (operation.startsWith('receipt.')) {
-        decision = await planReceipt(facts, intent, actor, ['receipt.confirm', 'receipt.move'].includes(operation) ? await context(request, facts, id, operation, target) : null);
+        const receiptContext = ['receipt.confirm', 'receipt.move'].includes(operation)
+          ? await context(request, facts, id, operation, target) : null;
+        decision = await planReceipt(facts, intent, actor, receiptContext, inventory.eligibleProducts);
         rpc = 'shopping_receipt_commit';
       } else if (operation.startsWith('regular.')) {
         const view = catalogView(facts), product = view.product(id);
@@ -122,8 +125,11 @@ function createWorkflowCommands({ supabase, authorize }) {
         requireRule(typeof internalPlan === 'function', 'shopping_operation_invalid');
         decision = internalPlan(facts, intent);rpc = 'shopping_lookup_commit';
       }
+      const args = { p_actor: actor, p_key: headers.key, p_intent: intent, p_expected: facts.expected, p_decision: decision };
+      const confirming = (operation === 'checkout' && !naturalCheckout) || (operation === 'receipt.confirm' && !naturalReceipt);
+      const stockPlan = confirming ? inventory.confirmedPurchase(facts, operation, decision) : null;
       let response;
-      try { response = await supabase.rpc(rpc, { p_actor: actor, p_key: headers.key, p_intent: intent, p_expected: facts.expected, p_decision: decision }); }
+      try { response = stockPlan ? await inventory.confirm(args, stockPlan) : await supabase.rpc(rpc, args); }
       catch (e) { throw translate(e, true); }
       if (response.error) throw translate(response.error, true);
       return validateResult(response.data);

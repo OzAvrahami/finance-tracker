@@ -224,6 +224,7 @@ const ShoppingLists = () => {
 
   return (
     <div className="shopping-page" dir="rtl">
+      <a className="shopping-inventory-link" href="/shopping/inventory">מלאי ביתי</a>
       {loading && <ShoppingOverviewSkeleton />}
 
       {!loading && loadError && (

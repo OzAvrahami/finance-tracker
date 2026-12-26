@@ -241,15 +241,15 @@ const ShoppingItemGroup = ({ group, editable, pendingItemId, onToggle, onRemove,
 function ExpensePicker({ listId, selected, onSelect, pending }) {
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState(null);
-  const [error, setError] = useState(false);
+  const [result, setResult] = useState(null);
+  const current = result?.listId === listId && result.query === query && result.offset === offset ? result : null;
+  const page = current?.page;
+  const error = current?.error;
   useEffect(() => {
     let active = true;
-    setPage(null);
-    setError(false);
     const timer = setTimeout(() => {
-      getCheckoutCandidates(listId, query, offset).then(({ data }) => { if (active) setPage(data); })
-        .catch(() => { if (active) setError(true); });
+      getCheckoutCandidates(listId, query, offset).then(({ data }) => { if (active) setResult({ listId, query, offset, page: data }); })
+        .catch(() => { if (active) setResult({ listId, query, offset, error: true }); });
     }, 180);
     return () => { active = false; clearTimeout(timer); };
   }, [listId, query, offset]);
@@ -648,7 +648,9 @@ const ShoppingListDetail = ({ listId, listTypeName = '', onBack }) => {
       </GlassCard>
 
       {list.checkout && <p>סגירת הקנייה · {list.checkout.transaction_id ? `תנועה מקושרת ${list.checkout.transaction_id}` : 'ללא קישור לתנועה'}</p>}
-      {confirmedPurchase && <Alert>הסכום לסגירת הקנייה מבוסס על פריטי הקבלה שאושרו, בנפרד מסימוני הרשימה. לאחר סגירה, אישור קבלה אינו משנה הוצאה קיימת.</Alert>}
+      {list.checkout && confirmedPurchase?.basis === 'checkout' &&
+        <a href={'/shopping/inventory?purchase=' + list.id}>התאמת קבלה למלאי הקנייה</a>}
+      {confirmedPurchase?.basis === 'receipt' && <Alert>הסכום לסגירת הקנייה מבוסס על פריטי הקבלה שאושרו, בנפרד מסימוני הרשימה. לאחר סגירה, אישור קבלה אינו משנה הוצאה קיימת.</Alert>}
 
 
       {mutationError && (

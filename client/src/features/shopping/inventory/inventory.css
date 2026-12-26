@@ -1,0 +1,92 @@
+.household-inventory {
+  display: grid;
+  gap: 1.25rem;
+}
+.household-inventory a,
+.shopping-inventory-link {
+  color: var(--color-primary, #21766a);
+  font-weight: 600;
+}
+.inventory-filters {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, 1fr);
+  gap: 0.8rem;
+}
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.inventory-table th,
+.inventory-table td {
+  text-align: start;
+  padding: 0.7rem;
+  border-block-end: 1px solid var(--border, #cdd8d3);
+}
+.inventory-table thead,
+.inventory-category {
+  color: var(--text-secondary, #526560);
+}
+.inventory-edit,
+.inventory-purchases form,
+.inventory-purchases fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+.inventory-purchases {
+  display: grid;
+  gap: 0.8rem;
+}
+.inventory-purchases form {
+  padding-block: 0.8rem;
+}
+.inventory-purchases fieldset,
+.inventory-purchases form > p {
+  width: 100%;
+}
+.inventory-purchases summary {
+  cursor: pointer;
+  padding-block: 0.7rem;
+}
+@media (max-width: 720px) {
+  .inventory-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inventory-table,
+  .inventory-table tbody {
+    display: block;
+  }
+  .inventory-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .inventory-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0.25rem 0.6rem;
+    padding-block: 0.6rem;
+    border-block-end: 1px solid var(--border, #cdd8d3);
+  }
+  .inventory-table th,
+  .inventory-table td {
+    border: 0;
+    padding: 0;
+  }
+  .inventory-table th {
+    grid-column: 1;
+  }
+  .inventory-category {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.85rem;
+  }
+  .inventory-table td:nth-child(3),
+  .inventory-table td:nth-child(4) {
+    grid-row: 1;
+  }
+  .inventory-table td:last-child {
+    grid-column: 1 / -1;
+  }
+}

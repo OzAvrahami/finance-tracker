@@ -8,6 +8,7 @@ import LegoCollection from './pages/LegoCollection';
 import Loans from './pages/Loans';
 import Budget from './features/budget';
 import ShoppingReceiptPage, { ShoppingListRoute } from './pages/Shopping/ShoppingReceiptPage';
+import InventoryPage from './features/shopping/inventory/InventoryPage';
 import ShoppingLists from './pages/Shopping';
 import Tasks from './pages/Tasks';
 import Settings from './pages/Settings';
@@ -37,6 +38,7 @@ function App() {
           <Route path="/savings" element={<Savings />} />
           <Route path="/budget" element={<Budget />} />
           <Route path="/import" element={<Import />} />
+          <Route path="/shopping/inventory" element={<InventoryPage />} />
           <Route path="/shopping/:listId/receipt" element={<ShoppingReceiptPage />} />
           <Route path="/shopping/:listId" element={<ShoppingListRoute />} />
           <Route path="/shopping" element={<ShoppingLists />} />

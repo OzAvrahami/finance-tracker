@@ -24,6 +24,7 @@ import {
   setAdminListTypeCategoryLinks,
   updateAdminShoppingCatalogCategory,
   updateAdminShoppingListType,
+  updateInventory,
 } from '../../services/api';
 import {
   SettingsDialogFooter,
@@ -125,6 +126,20 @@ const ListTypesSection = () => {
     }
   };
 
+  const setInventoryEnabled = async (item, enabled) => {
+    setSaving(true);
+    setMutationError('');
+    setListTypes(current => current.map(type => type.id === item.id ? { ...type, manage_inventory: enabled } : type));
+    try {
+      await updateInventory('list-types/' + item.id, { enabled, revision: String(item.revision) });
+    } catch {
+      setMutationError('עדכון הגדרת המלאי נכשל. יש לבדוק את הגדרת סוג הרשימה ולנסות שוב.');
+    } finally {
+      await loadListTypes();
+      setSaving(false);
+    }
+  };
+
   const handleDeactivate = async () => {
     await deleteAdminShoppingListType(deactivateTarget.id, ...(deactivateTarget._mutation_tokens ? [deactivateTarget] : []));
     setDeactivateTarget(null);
@@ -177,7 +192,9 @@ const ListTypesSection = () => {
               icon={<ListChecks size={18} />}
               title={item.name}
               active={item.is_active}
-              metadata={<TechnicalValue>{item.slug}</TechnicalValue>}
+              metadata={<><TechnicalValue>{item.slug}</TechnicalValue>{typeof item.manage_inventory === 'boolean' &&
+                <label className="settings-checkbox"><input type="checkbox" checked={item.manage_inventory} disabled={saving}
+                  onChange={event => setInventoryEnabled(item, event.target.checked)} />ניהול מלאי</label>}</>}
               badges={<SettingsStatusBadge active={item.is_active} />}
               editLabel={`עריכת סוג הרשימה ${item.name}`}
               onEdit={() => openEdit(item)}

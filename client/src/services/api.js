@@ -6,6 +6,9 @@ export const mapShoppingProduct = data => api.post('/shopping/products/map',data
 export const getPersonalItemProducts = id => api.get(`/shopping/personal-items/${id}/products`);
 
 
+export const getInventory = (params, signal) => api.get('/shopping/inventory', { params, signal });
+export const updateInventory = (path, data) => api.put('/shopping/inventory/' + path, data, { preserveAuthDraft: true });
+
 const workflowWrite = createWorkflowTransport(api);
 
 // Categories

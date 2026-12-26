@@ -14,7 +14,7 @@ const confirmSchema = confirmationSchema.omit({ items: true }).extend({ items: r
   draft_revision: z.number().int().nonnegative().optional(), context_token: z.string().length(32),
   merchant_acknowledgment: z.string().max(4000).optional(), identity_conflict_reviewed: z.boolean().optional() });
 
-async function planReceipt(facts, intent, actor, context) {
+async function planReceipt(facts, intent, actor, context, eligibleProducts) {
   const action = intent.operation.slice('receipt.'.length), body = intent.body;
   const projection = listProjection(facts, intent.id);
   if (action === 'confirm') {
@@ -28,9 +28,10 @@ async function planReceipt(facts, intent, actor, context) {
     try { prepared = await prepareConfirmation({ ...base, items: await confirmationItems(base.items) }, context, factsReader(facts), actor, intent.id); }
     catch (error) { if (/^(receipt_|shopping_mapping_)[a-z_]+$/.test(error.message)) throw new ShoppingDomainError(error.message);throw error; }
     const view = catalogView(facts), scope = view.visibility.forListType(facts.lists[0].list_type_id);
+    const inventory = eligibleProducts(facts);
     const effects = new Map();
     prepared.items = prepared.items.map(row => {
-      if (row.catalog_item_id !== null) requireRule(scope.product_ids.includes(String(row.catalog_item_id)) ||
+      if (row.catalog_item_id !== null) requireRule(scope.product_ids.includes(String(row.catalog_item_id)) || inventory.has(String(row.catalog_item_id)) ||
         facts.items.some(i => String(i.catalog_item_id) === String(row.catalog_item_id)), 'receipt_product_invalid');
       if (!row._mapping) return row;
       const { action: ignored, ...mapping } = row._mapping; // fixed internal action, not client effect data

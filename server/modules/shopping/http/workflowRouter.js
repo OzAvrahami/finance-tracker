@@ -5,9 +5,12 @@ const { createListCommands, operations } = require('../lists/listCommands');
 const { legacyReads } = require('../lists/listReads');
 const { requireRule } = require('../shared/errors');
 const { httpError } = require('../shared/persistenceErrors');
+const { createShoppingInventory } = require('../shared/inventory');
 const { createWorkflowCommands } = require('../shared/workflowCommands');
 const { createWorkflowIntelligenceRouter } = require('./workflowIntelligenceRouter');
 const { isProductionAccess } = require('./productionAccess');
+
+const receiptBodyPath = /\/(?:receipt\/(?:draft|confirm)|inventory\/purchases\/\d+\/receipt)\/?$/i;
 
 // The caller must prove disposable isolation or hold the server-created
 // production capability; this composition never falls back to legacy writers.
@@ -18,7 +21,8 @@ function createWorkflowRouter({ supabase, authorize, isolation, environment = pr
   if (!production) isolation.assert();
   if (production) authorize = productionAccess.authorize;
   const commands = createListCommands({ supabase, authorize }), router = express.Router();
-  const workflows = createWorkflowCommands({ supabase, authorize });
+  const inventory = createShoppingInventory({ supabase, authorize });
+  const workflows = createWorkflowCommands({ supabase, authorize, inventory });
   router.use((req, res, next) => {
     if (production) return productionAccess.middleware(req, res, next);
     const host = req.headers.host || '';
@@ -29,7 +33,7 @@ function createWorkflowRouter({ supabase, authorize, isolation, environment = pr
   });
   router.use(createRequireAuth(supabase, { codes: true }));
   const ordinaryJson = express.json({ limit: '64kb' }), receiptJson = express.json({ limit: '2mb' });
-  router.use((req, res, next) => /\/receipt\/(draft|confirm)$/.test(req.path) ? receiptJson(req, res, next) : ordinaryJson(req, res, next));
+  router.use((req, res, next) => receiptBodyPath.test(req.path) ? receiptJson(req, res, next) : ordinaryJson(req, res, next));
   const handle = fn => async (req, res, next) => { try { await fn(req, res); } catch (e) { next(e); } };
   async function read(req, res, id = null) {
     const operation = req.query.operation || 'list.read';
@@ -46,6 +50,7 @@ function createWorkflowRouter({ supabase, authorize, isolation, environment = pr
     }));
     for(const [method,op,path] of [['post','type.create','/list-types'],['put','type.edit','/list-types/:id'],['delete','type.deactivate','/list-types/:id']])router[method](path,handle(async(req,res)=>{const r=await workflows.execute(req,op,req.params.id??null,req.body??{});res.status(r.http.status).set(r.http.headers).json(r.result);}));
   } else {
+  router.use('/inventory', inventory.createRouter());
   router.post('/catalog-categories',handle(async(req,res)=>{const r=await workflows.execute(req,'entry.category',null);res.status(r.http.status).set(r.http.headers).json(r.result);}));
   router.get('/list-types', handle(async (req, res) => {
     const { facts } = await read(req, res);res.json(facts.listTypes.filter(t => t.is_active));
@@ -83,4 +88,4 @@ function createWorkflowRouter({ supabase, authorize, isolation, environment = pr
   });
   return router;
 }
-module.exports = { createWorkflowRouter };
+module.exports = { createWorkflowRouter, receiptBodyPath };

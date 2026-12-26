@@ -56,6 +56,7 @@ export const routeMetadata = [
   { key: 'loans', path: '/loans', title: 'הלוואות' },
   { key: 'savings', path: '/savings', title: 'חסכונות' },
   { key: 'shopping', path: '/shopping', title: 'רשימות קניות' },
+  { key: 'shopping', path: '/shopping/inventory', title: 'מלאי ביתי' },
   { key: 'shopping', prefix: '/shopping/', title: 'רשימות קניות' },
   { key: 'tasks', path: '/tasks', title: 'מטלות' },
   { key: 'import', path: '/import', title: 'ייבוא תנועות' },

@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const { createProductionAccess } = require('./productionAccess');
-const { createWorkflowRouter } = require('./workflowRouter');
+const { createWorkflowRouter, receiptBodyPath } = require('./workflowRouter');
 const { createAdministrationRouter } = require('./administrationRouter');
 
 function createProductionRouter({ supabase, environment = process.env }) {
@@ -12,7 +12,7 @@ function createProductionRouter({ supabase, environment = process.env }) {
   router.use((req, res, next) => {
     if (!/^\/(shopping(?:\/|$)|settings\/shopping(?:\/|$))/i.test(req.path)) return next('router');
     // index.js parses JSON before dispatch. Preserve the narrower route limit.
-    const limit = /\/receipt\/(draft|confirm)\/?$/i.test(req.path) ? 2 * 1024 * 1024 : 64 * 1024;
+    const limit = receiptBodyPath.test(req.path) ? 2 * 1024 * 1024 : 64 * 1024;
     if (req.transactionBodyBytes > limit) return res.status(413).json({ code: 'shopping_input_invalid', error: 'shopping_input_invalid' });
     return productionAccess.middleware(req, res, next);
   });

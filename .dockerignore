@@ -48,6 +48,17 @@ server/modules/shopping/intelligence/*
 !server/modules/shopping/intelligence/*.js
 server/modules/shopping/**/*.test.js
 server/modules/shopping/**/fixtures/**
+
+# Inventory runtime only. Keep documentation, fixtures and tests outside the image.
+!server/modules/inventory/
+server/modules/inventory/*
+!server/modules/inventory/index.js
+!server/modules/inventory/inventoryService.js
+!server/modules/inventory/inventoryRepository.js
+!server/modules/inventory/http/
+server/modules/inventory/http/*
+!server/modules/inventory/http/inventoryRouter.js
+
 !shared/
 shared/*
 !shared/*.mjs
